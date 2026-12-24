@@ -7,12 +7,14 @@ interface Props {
   as: 'h1' | 'h2';
   /** Whether the name is being changed. */
   renaming: boolean;
+  /** Asked for by a double click on the name. */
+  onRename: () => void;
   onDone: () => void;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
 }
 
 /** The name of a session, which the user can change. */
-export function SessionTitle({ session, as: Heading, renaming, onDone, attempt }: Props) {
+export function SessionTitle({ session, as: Heading, renaming, onRename, onDone, attempt }: Props) {
   // The new name is shown at once; the session's own application takes a moment to tell it back.
   const [sent, setSent] = useState<{ name: string; was: string }>();
   const title = sent?.was === session.title ? sent.name : session.title;
@@ -27,7 +29,13 @@ export function SessionTitle({ session, as: Heading, renaming, onDone, attempt }
     });
     void renamed.then((done) => done || setSent(undefined));
   };
-  if (!renaming) return <Heading title={title}>{title}</Heading>;
+  if (!renaming) {
+    return (
+      <Heading title={title} onDoubleClick={onRename}>
+        {title}
+      </Heading>
+    );
+  }
   return (
     <input
       className="rename"

@@ -5,7 +5,7 @@ import { api } from '../lib/api.ts';
 import { useLeaving } from '../lib/leaving.ts';
 import { useLive } from '../lib/live.ts';
 import { movingKey, setMoving, type Side } from '../lib/moving.ts';
-import { foremost, sameCard, type Card } from '../lib/wall.ts';
+import { exactTime, foremost, sameCard, type Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, useCardRequest } from './card.tsx';
 import { Answers, hasAnswers } from './choices.tsx';
@@ -39,6 +39,8 @@ interface Props {
   onExpand: (key: string, from?: DOMRect) => void;
   /** Asks which feature this session belongs to. */
   onFile: (session: Session) => void;
+  /** Puts the session with the finished ones, or back with the others. */
+  onSettle: (session: Session) => void;
   /** Tells that this window is being dragged, then that it no longer is. */
   onDrag: (session?: Session) => void;
   /** Called with the key of a window dropped on this one, and where. */
@@ -47,7 +49,8 @@ interface Props {
 
 /** One small window: who works, on what, how far it got, and a way to answer. */
 function TileView(props: Props) {
-  const { card, nameOf, when, fresh, withCard, attempt, onExpand, onFile, onDrag, onDropped } = props;
+  const { card, nameOf, when, fresh, withCard, attempt, onExpand, onFile, onSettle, onDrag, onDropped } =
+    props;
   const departing = useLeaving(card.session.key);
   const { session, threads, status } = card;
   const pr = session.pullRequests.at(-1);
@@ -75,7 +78,7 @@ function TileView(props: Props) {
   useEffect(() => setTrying(undefined), [session.size?.columns, session.size?.height]);
   const resized = (next: Size | null) => {
     setTrying(next ?? undefined);
-    void api.mark(session.key, { size: next });
+    void attempt(() => api.mark(session.key, { size: next }));
   };
   const beside = !screen && span >= BESIDE.columns && height >= BESIDE.height;
   const under = !screen && !beside && height >= UNDER;
@@ -104,6 +107,14 @@ function TileView(props: Props) {
   };
   const unsent = (text: string) => setOutgoing((sent) => sent.filter((one) => one.text !== text));
   const expand = () => onExpand(session.key, box.current?.getBoundingClientRect());
+  /** A click on the summary enlarges the window; the end of a text selection there does not. */
+  const read = () => {
+    const selection = getSelection();
+    const selecting = selection && !selection.isCollapsed && box.current?.contains(selection.anchorNode);
+    if (!selecting) expand();
+  };
+  /** Whether the window is the one being dragged: it fades where it is, to show what moves. */
+  const [lifted, setLifted] = useState(false);
   useEffect(() => {
     if (fresh) box.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [fresh]);
@@ -118,6 +129,7 @@ function TileView(props: Props) {
         beside ? 'is-beside' : '',
         under ? 'is-under' : '',
         drop ? `drop-${drop}` : '',
+        lifted ? 'is-lifted' : '',
       ].join(' ')}
       style={{ gridColumn: span > 1 ? `span ${span}` : undefined, height: size?.height } as CSSProperties}
       onDragOver={dragOver}
@@ -142,10 +154,13 @@ function TileView(props: Props) {
           if (box.current) event.dataTransfer.setDragImage(box.current, 20, 16);
           setMoving(session.key);
           onDrag(session);
+          // After the browser took its picture of the window, which must stay plain.
+          requestAnimationFrame(() => setLifted(true));
         }}
         onDragEnd={() => {
           setMoving();
           onDrag(undefined);
+          setLifted(false);
         }}
       >
         <AgentLogo
@@ -157,6 +172,7 @@ function TileView(props: Props) {
           session={session}
           as="h2"
           renaming={renaming}
+          onRename={() => setRenaming(true)}
           onDone={() => setRenaming(false)}
           attempt={attempt}
         />
@@ -179,14 +195,14 @@ function TileView(props: Props) {
           <button
             className={`icon ${session.pinned ? 'on' : ''}`}
             title={session.pinned ? 'Détacher' : 'Épingler'}
-            onClick={() => void api.mark(session.key, { pinned: !session.pinned })}
+            onClick={() => void attempt(() => api.mark(session.key, { pinned: !session.pinned }))}
           >
             <Pin size={13} />
           </button>
           <button
             className="icon"
             title={session.settled ? 'Remettre avec les autres' : 'Terminée : la ranger'}
-            onClick={() => void api.mark(session.key, { settled: !session.settled })}
+            onClick={() => onSettle(session)}
           >
             {session.settled ? <Undo2 size={13} /> : <Check size={14} />}
           </button>
@@ -197,9 +213,9 @@ function TileView(props: Props) {
         <StatusIcon status={status} />
       </header>
       <div className="tile-main">
-        <div className="tile-body" hidden={talking && !both} onClick={expand}>
+        <div className="tile-body" hidden={talking && !both} onClick={read}>
           <p className="where">
-            {session.project} · {when}
+            {session.project} · <time title={`Dernière activité : ${exactTime(session.lastAt)}`}>{when}</time>
             {pr && ` · PR n° ${pr.number}`}
           </p>
           {screen ? (

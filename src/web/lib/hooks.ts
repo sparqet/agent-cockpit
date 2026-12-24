@@ -42,6 +42,16 @@ export function useLasting(condition: boolean, delay: number): boolean {
   return lasting;
 }
 
+/** Gives the keyboard back to where it was when what opened over the page closes. */
+export function useFocusBack(): void {
+  useEffect(() => {
+    const before = document.activeElement;
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
+}
+
 /** Whether the user asked their system for less movement on screen. */
 export const prefersStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 

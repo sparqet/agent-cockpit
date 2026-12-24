@@ -208,3 +208,25 @@ test('capy: shows its summary, its own agents, and asks for the summary in words
   );
   again.source.stop();
 });
+
+test('capy: tells when its service stops answering, then when it answers again', async () => {
+  const answers = {
+    capy_projects: 'project_1  Shop  team/shop@main',
+    capy_threads:
+      'jam_01  [idle]  Pay in three times\n    last activity 2026-01-02T10:00:00Z  model m-1  project project_1',
+    'capy_read jam_01': '--- assistant · assistant · 2026-01-02T10:00:00Z · m1\nDone.',
+  };
+  const { source, sink, reached, answer } = fakeCapy(answers);
+  await source.start(sink);
+  assert.deepEqual(reached, []);
+  answer('not answers');
+  await source.refresh();
+  // One failure alone is a passing cut.
+  assert.deepEqual(reached, []);
+  await source.refresh();
+  assert.deepEqual(reached, [false]);
+  answer(answers);
+  await source.refresh();
+  assert.deepEqual(reached, [false, true]);
+  source.stop();
+});

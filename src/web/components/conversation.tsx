@@ -1,4 +1,4 @@
-import { ArrowDown, Check, ChevronRight, Copy, Image } from 'lucide-react';
+import { ArrowDown, Check, ChevronRight, Copy, Image, LoaderCircle } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -37,7 +37,11 @@ function CopyButton({ text }: { text: () => string }) {
     const timer = setTimeout(() => setCopied(false), COPIED);
     return () => clearTimeout(timer);
   }, [copied]);
-  const copy = () => void navigator.clipboard.writeText(text()).then(() => setCopied(true));
+  const copy = () =>
+    void navigator.clipboard.writeText(text()).then(
+      () => setCopied(true),
+      () => undefined,
+    );
   return (
     <button className="icon copy" title={copied ? 'Copié' : 'Copier'} onClick={copy}>
       {copied ? <Check size={13} /> : <Copy size={13} />}
@@ -277,8 +281,19 @@ export function Conversation({ sessionKey, outgoing, agent, working, recent }: P
         {shown.length === 0 && items && !thinking && leaving.length === 0 && (
           <p className="empty">Aucun message pour l’instant</p>
         )}
-        {!items && !error && <p className="empty">Lecture…</p>}
-        {error && <p className="empty">{error}</p>}
+        {!items && !error && (
+          <p className="empty">
+            <LoaderCircle className="spin" size={15} /> Lecture…
+          </p>
+        )}
+        {error && (
+          <p className="empty">
+            {error}
+            <button className="link" onClick={() => void load()}>
+              Réessayer
+            </button>
+          </p>
+        )}
       </div>
       {below && (
         <button className="soft to-bottom" onClick={toBottom}>

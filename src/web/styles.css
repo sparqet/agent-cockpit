@@ -65,6 +65,34 @@ button {
   cursor: pointer;
 }
 
+/* A control answers the pointer: it changes softly, and gives way under a press. */
+button,
+summary,
+.field {
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    color 0.12s,
+    opacity 0.12s,
+    transform 0.08s;
+}
+
+.soft:active:enabled,
+.primary:active:enabled,
+.icon:active:enabled,
+button.field:active {
+  transform: scale(0.96);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* Room is kept for the page's scrollbar, so that nothing shifts when a window opens over it. */
+html {
+  scrollbar-gutter: stable;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -129,6 +157,15 @@ body:has(.backdrop) {
 .primary {
   background: var(--text);
   color: var(--bg);
+}
+
+.primary:hover:enabled {
+  background: color-mix(in srgb, var(--text) 84%, var(--bg));
+}
+
+.soft.is-armed {
+  border-color: var(--error);
+  color: var(--error);
 }
 
 /* Top bar */
@@ -210,6 +247,37 @@ body:has(.backdrop) {
   overflow-y: auto;
 }
 
+.menu[open] > div {
+  transform-origin: top;
+  animation: pop 0.12s ease-out;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.menu > div button {
+  width: 100%;
+  margin-top: 4px;
+  text-align: left;
+}
+
+.menu kbd {
+  margin-left: auto;
+}
+
+.menu-foot {
+  margin-top: 4px;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
 .menu label,
 .menu > div button {
   display: flex;
@@ -257,10 +325,24 @@ body:has(.backdrop) {
   color: var(--text);
 }
 
+.search .icon {
+  width: 20px;
+  height: 20px;
+  margin-right: -4px;
+}
+
+/* An agent whose service does not answer: said where its sessions are counted. */
+.field.is-down {
+  border-color: color-mix(in srgb, var(--attention) 50%, var(--line));
+  color: color-mix(in srgb, var(--attention) 75%, var(--text));
+  cursor: default;
+}
+
 kbd {
   padding: 0 5px;
   border: 1px solid var(--line);
   border-radius: 4px;
+  background: var(--raised);
   font: 11px var(--mono);
 }
 
@@ -286,6 +368,19 @@ kbd {
   display: block;
   height: 100%;
   background: var(--soft);
+  transition: width 0.4s;
+}
+
+.meter.is-near b {
+  background: var(--attention);
+}
+
+.meter.is-high {
+  color: var(--error);
+}
+
+.meter.is-high b {
+  background: var(--error);
 }
 
 .banner span {
@@ -407,9 +502,78 @@ kbd {
   border-color: color-mix(in srgb, var(--state) 50%, var(--line));
 }
 
-.tile.is-fresh {
-  outline: 2px solid var(--accent);
+/* A window says that it can be opened, and the one the user just acted on is ringed for a moment. */
+.tile {
+  outline: 2px solid transparent;
   outline-offset: 2px;
+  transition:
+    border-color 0.12s,
+    outline-color 0.3s,
+    opacity 0.15s;
+}
+
+.tile:not(.is-attention, .is-error):hover {
+  border-color: color-mix(in srgb, var(--faint) 55%, var(--line));
+}
+
+.tile.is-fresh {
+  outline-color: var(--accent);
+}
+
+/* The window being dragged fades where it is, to show what moves. */
+.tile.is-lifted {
+  opacity: 0.4;
+}
+
+/* The wall is coming: windows without anything in them yet. */
+.tile.is-skeleton {
+  gap: 11px;
+  padding: 15px 14px;
+  pointer-events: none;
+}
+
+.is-skeleton i {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--raised);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+
+.is-skeleton i:nth-child(1) {
+  width: 55%;
+  height: 13px;
+}
+
+.is-skeleton i:nth-child(2) {
+  width: 28%;
+}
+
+.is-skeleton i:nth-child(3) {
+  width: 92%;
+  margin-top: 8px;
+}
+
+.is-skeleton i:nth-child(4) {
+  width: 74%;
+}
+
+.empty-wall {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 14vh 20px 6vh;
+  color: var(--soft);
+  text-align: center;
+}
+
+.empty-wall h2 {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.empty-wall button {
+  margin-top: 6px;
 }
 
 .tile header {
@@ -422,12 +586,17 @@ kbd {
 }
 
 .tile h2 {
+  /* Two lines at most: a long name must not push the summary down. */
+  display: -webkit-box;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   font-size: 14px;
   font-weight: 650;
   line-height: 1.35;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .tile .icon {
@@ -758,6 +927,10 @@ kbd {
   cursor: grab;
 }
 
+.tile header:active {
+  cursor: grabbing;
+}
+
 .drop-bar {
   position: fixed;
   bottom: 22px;
@@ -937,6 +1110,7 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 35%);
   overflow: hidden;
 }
 
@@ -1215,10 +1389,53 @@ kbd {
   flex-direction: column;
   gap: 14px;
   width: min(540px, 100%);
+  max-height: 100%;
   padding: 16px 18px 18px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 35%);
+  overflow-y: auto;
+  animation: rise-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+/* What the keyboard does */
+
+.keys h2 {
+  margin-bottom: 6px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.keys div {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 3px 0;
+}
+
+.keys dt {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  width: 104px;
+}
+
+.keys dd {
+  color: var(--soft);
+}
+
+.keys kbd {
+  padding: 1px 6px;
+  font-size: 11.5px;
 }
 
 .dialog header {
@@ -1316,12 +1533,67 @@ kbd {
   bottom: 22px;
   left: 50%;
   z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   max-width: min(620px, 92vw);
-  padding: 11px 16px;
-  border-radius: 10px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 11px;
   background: var(--text);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 30%);
   color: var(--bg);
   transform: translateX(-50%);
+  animation: toast-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px);
+  }
+}
+
+/* The same red in both themes: white stays readable on it. */
+.toast.is-error {
+  background: #b3382f;
+  color: #fff;
+}
+
+.toast > svg {
+  flex: none;
+}
+
+.toast > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-action {
+  flex: none;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  color: inherit;
+  font-weight: 600;
+}
+
+.toast-action:hover,
+.toast .icon:hover {
+  background: color-mix(in srgb, currentColor 28%, transparent);
+}
+
+.toast .icon {
+  width: 24px;
+  height: 24px;
+  color: inherit;
+  opacity: 0.75;
+}
+
+.spin {
+  vertical-align: -3px;
+  animation: turn 1s linear infinite;
 }
 
 @media (max-width: 820px) {
@@ -1342,6 +1614,7 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
+    transition: none !important;
   }
 }
 
@@ -1540,6 +1813,7 @@ kbd {
   line-height: 1.35;
   box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
   pointer-events: none;
+  animation: appear 0.1s ease-out;
 }
 
 /* An agent at work: its own mark moves, as in its application */

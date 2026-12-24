@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '../shared/types.ts';
 import { toggled } from './components/checklist.tsx';
@@ -9,9 +9,13 @@ import { FeaturePicker } from './components/feature-picker.tsx';
 import { Focus } from './components/focus.tsx';
 import { Glide } from './components/glide.tsx';
 import { NewAgent } from './components/new-agent.tsx';
+import { Shortcuts } from './components/shortcuts.tsx';
 import { Tile } from './components/tile.tsx';
+import { Toast, type Notice } from './components/toast.tsx';
 import { TopBar } from './components/top-bar.tsx';
 import { Wall } from './components/wall.tsx';
+import awaitingIcon from './icon-awaiting.svg?url';
+import restingIcon from './icon.svg?url';
 import { api } from './lib/api.ts';
 import { useCockpit } from './lib/cockpit.ts';
 import { letGo, useHeld, useHolding } from './lib/held.ts';
@@ -36,6 +40,11 @@ const ERROR_SHOWN = 7000;
 const OFFLINE_AFTER = 2000;
 const FRESH_SHOWN = 2500;
 const NOTICE_SHOWN = 5000;
+/** Long enough to read what was done and take it back. */
+const UNDO_SHOWN = 8000;
+/** A wall that comes at once needs no sign that it is coming. */
+const SLOW = 250;
+const PLACEHOLDERS = [0, 1, 2, 3, 4, 5];
 /** How long the offer to ask for the missing cards stays away once put off. */
 const LATER = 12 * 60 * 60_000;
 const isTyping = (target: EventTarget | null) =>
@@ -72,7 +81,8 @@ export function App() {
   const [dragged, setDragged] = useState<Session>();
   const [error, setError] = useState<string>();
   const [fresh, setFresh] = useState<string>();
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useState<Notice>();
+  const [helping, setHelping] = useState(false);
   /** Where the enlarged window comes from, when it comes from the wall. */
   const [origin, setOrigin] = useState<DOMRect>();
   const [instant, setInstant] = useState(false);
@@ -98,18 +108,15 @@ export function App() {
     return () => clearTimeout(timer);
   }, [fresh]);
 
+  // Said once the cockpit is back, since its silence was said too.
+  const wasOffline = useRef(false);
   useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(undefined), NOTICE_SHOWN);
-    return () => clearTimeout(timer);
-  }, [notice]);
+    if (wasOffline.current && !offline) setNotice({ text: 'Le cockpit répond à nouveau.' });
+    wasOffline.current = offline;
+  }, [offline]);
 
-  useEffect(() => {
-    if (!error) return;
-    const timer = setTimeout(() => setError(undefined), ERROR_SHOWN);
-    return () => clearTimeout(timer);
-  }, [error]);
-
+  // A session that went away while it was enlarged leaves the wall in front.
+  const enlarged = state?.sessions.some(({ key }) => key === focused) ?? false;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // From one enlarged session to its neighbour on the wall, without going back to the wall.
@@ -123,15 +130,17 @@ export function App() {
         if (target) switchTo(target);
         return;
       }
-      if (isTyping(event.target) || event.metaKey || event.ctrlKey || focused || creating || filing) return;
+      const busy = enlarged || creating || filing !== undefined || helping;
+      if (isTyping(event.target) || event.metaKey || event.ctrlKey || busy) return;
       if (event.key === 'n') setCreating(true);
       else if (event.key === '/') searchBox.current?.focus();
+      else if (event.key === '?') setHelping(true);
       else return;
       event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [focused, creating, filing, switchTo]);
+  }, [focused, enlarged, creating, filing, helping, switchTo]);
 
   /** Runs an action, follows it to the window where it takes place, and shows why it failed. */
   const attempt = useCallback(async (action: () => Promise<{ key: string } | undefined>) => {
@@ -158,6 +167,26 @@ export function App() {
   }, []);
   const stopFiling = useCallback(() => setFiling(undefined), []);
   const stopCreating = useCallback(() => setCreating(false), []);
+  const stopHelping = useCallback(() => setHelping(false), []);
+  const closeNotice = useCallback(() => setNotice(undefined), []);
+  const closeError = useCallback(() => setError(undefined), []);
+  /** Puts a session with the finished ones, with a way back: its window leaves the wall at once. */
+  const settle = useCallback(
+    ({ key, title, status, settled }: Session) => {
+      // News from a session brings it back on the wall: one at work would not leave it.
+      if (!settled && status === 'working')
+        return setNotice({
+          text: `« ${title} » travaille encore. Tu pourras la ranger quand elle aura fini.`,
+          aside: true,
+        });
+      const put = (to: boolean) => attempt(() => api.mark(key, { settled: to }));
+      void put(!settled).then((done) => {
+        if (done && !settled)
+          setNotice({ text: `« ${title} » est rangée avec les terminées.`, undo: () => void put(false) });
+      });
+    },
+    [attempt],
+  );
 
   const known = state?.agents;
   const nameOf = useCallback(
@@ -214,8 +243,11 @@ export function App() {
     ...groups.map(({ feature, cards }) => ({ title: feature.name, cards })),
     ...sections.map(({ title, cards }) => ({ title, cards })),
   ];
+  // The tab says that someone waits, for when the page is behind others.
   useEffect(() => {
     document.title = awaited > 0 ? `(${awaited}) Agent Cockpit` : 'Agent Cockpit';
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (icon) icon.href = awaited > 0 ? awaitingIcon : restingIcon;
   }, [awaited]);
   const left = awaiting.filter((key) => key !== focused && !seen?.includes(key));
   /** Shows the next session that awaits the user; after the last one, goes back to the wall. */
@@ -227,7 +259,7 @@ export function App() {
     setFocused(target);
     if (target) return;
     setSeen(undefined);
-    if (seen) setNotice('Tu as fait le tour des sessions qui t’attendaient.');
+    if (seen) setNotice({ text: 'Tu as fait le tour des sessions qui t’attendaient.' });
   };
   const withCard = state?.standing ?? false;
   const cardless = shown.filter(
@@ -256,10 +288,23 @@ export function App() {
       attempt={attempt}
       onExpand={expand}
       onFile={fileOne}
+      onSettle={settle}
       onDrag={setDragged}
       onDropped={dropped}
     />
   );
+  /** A setting changed from the page: its failure is said, like any other. */
+  const set = (change: () => Promise<unknown>) => void attempt(async () => void (await change()));
+  const loading = useLasting(!state, SLOW);
+  const narrowed =
+    search !== '' ||
+    agents.some((id) => agentCounts.has(id)) ||
+    projects.some((name) => projectNames.includes(name));
+  const showAll = () => {
+    setSearch('');
+    setAgents([]);
+    setProjects([]);
+  };
   const passOnSuggestions = (enabled: boolean) => attempt(() => api.suggestions(enabled));
   const askStanding = (enabled: boolean) => attempt(() => api.standing(enabled));
   const focusedSession = sessions.find((session) => session.key === focused);
@@ -279,9 +324,14 @@ export function App() {
         search={search}
         onSearch={setSearch}
         searchBox={searchBox}
+        unreachable={(state?.unreachable ?? []).map((id) => ({ id, name: nameOf(id) }))}
         usage={state?.usage}
         notifications={state?.notifications ?? false}
+        onNotifications={() => set(() => api.notifications(!state?.notifications))}
         sharing={state?.sharing ?? false}
+        onSharing={() => set(() => api.sharing(!state?.sharing))}
+        onShortcuts={() => setHelping(true)}
+        commit={state?.commit}
         suggestions={state?.suggestions ?? false}
         onSuggestions={() => void passOnSuggestions(!state?.suggestions)}
         standing={state?.standing ?? false}
@@ -386,7 +436,41 @@ export function App() {
           </section>
         ))}
       </Glide>
-      {state && shown.length === 0 && <p className="empty">Aucune fenêtre ici.</p>}
+      {loading && !offline && (
+        <section className="section" aria-busy aria-label="Lecture des sessions">
+          <div className="wall">
+            {PLACEHOLDERS.map((index) => (
+              <div key={index} className="tile is-skeleton">
+                <i />
+                <i />
+                <i />
+                <i />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {state && shown.length === 0 && (
+        <div className="empty-wall">
+          <h2>{narrowed ? 'Aucune session ne correspond' : 'Aucune session en ce moment'}</h2>
+          <p>
+            {search !== ''
+              ? `Rien ne contient « ${search} ».`
+              : narrowed
+                ? 'Les agents et les projets choisis en haut n’en ont aucune.'
+                : 'Lance un agent, ou ouvre une session dans Claude Desktop : elle apparaîtra ici.'}
+          </p>
+          {narrowed ? (
+            <button className="soft" onClick={showAll}>
+              Tout afficher
+            </button>
+          ) : (
+            <button className="primary" onClick={() => setCreating(true)}>
+              <Plus size={15} /> Nouvel agent
+            </button>
+          )}
+        </div>
+      )}
       {(all || older > 0) && search === '' && (
         <button className="soft more" onClick={() => setAll(!all)}>
           {all ? 'Revenir aux sessions du moment' : `Sessions plus anciennes (${older})`}
@@ -412,6 +496,7 @@ export function App() {
           onNext={next}
           onOpen={expand}
           attempt={attempt}
+          onSettle={settle}
           onClose={close}
         />
       )}
@@ -438,16 +523,16 @@ export function App() {
       {creating && state && (
         <NewAgent agents={state.agents} sessions={sessions} attempt={attempt} onClose={stopCreating} />
       )}
+      {helping && <Shortcuts onClose={stopHelping} />}
       {notice && !error && (
-        <div className="toast is-good" role="status">
-          {notice}
-        </div>
+        <Toast
+          kind="good"
+          notice={notice}
+          lasts={notice.undo ? UNDO_SHOWN : NOTICE_SHOWN}
+          onClose={closeNotice}
+        />
       )}
-      {error && (
-        <div className="toast" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <Toast kind="error" notice={{ text: error }} lasts={ERROR_SHOWN} onClose={closeError} />}
     </>
   );
 }

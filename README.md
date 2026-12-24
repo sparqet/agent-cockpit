@@ -26,7 +26,9 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
 - **From one session to the next.** <kbd>Alt</kbd>+<kbd>↓</kbd> and <kbd>Alt</kbd>+<kbd>↑</kbd> go from an
   enlarged session to its neighbour on the wall. Each answer and each block of code has its copy button.
 - **You decide what is finished.** An agent that stops running is ready for more; it leaves the wall when you
-  press **Terminé**.
+  press **Terminé**, and **Annuler** brings it back if that was a slip. Stopping an agent asks twice.
+- **It tells you what goes on.** A service that stops answering is named in the top bar, the tab shows a dot
+  when a session awaits you, and what you ask for either happens or says why it did not.
 - **Your managers first.** When a Claude session gives work to Capy threads, or opens other sessions in Claude
   Desktop, they are listed in its window, the ones that await you first. The window stays under way until they
   finish, and awaits you when one of them does. Click one to read it and answer it; its enlarged window names the
@@ -221,7 +223,8 @@ transcription, as with any Claude Code dictation, which
 shown on the wall and stops after ten minutes without use.
 
 Shortcuts: <kbd>Tab</kbd> ready answer, <kbd>N</kbd> new agent, <kbd>/</kbd> search, <kbd>Esc</kbd> close,
-<kbd>Alt</kbd>+<kbd>M</kbd> microphone, <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> previous and next session.
+<kbd>Alt</kbd>+<kbd>M</kbd> microphone, <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> previous and next session,
+<kbd>?</kbd> all of them. The settings menu shows the commit the cockpit runs.
 
 ## Privacy and safety
 

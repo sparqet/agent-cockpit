@@ -13,10 +13,13 @@ export function fakeCapy(answers: Record<string, string>, kept?: string) {
   writeFileSync(callsFile, '');
   const server = fileURLToPath(new URL('fake-capy.ts', import.meta.url));
   let memory = kept;
-  const source = new CapySource([process.execPath, server, answersFile, callsFile], () => true, {
-    read: () => memory,
-    write: (value) => (memory = value),
-  });
+  const reached: boolean[] = [];
+  const source = new CapySource(
+    [process.execPath, server, answersFile, callsFile],
+    () => true,
+    { read: () => memory, write: (value) => (memory = value) },
+    (reachable) => reached.push(reachable),
+  );
   const seen = new Map<string, Observed>();
   const sink = { upsert: (session: Observed) => seen.set(session.id, session), remove() {}, messages() {} };
   const calls = () =>
@@ -24,5 +27,8 @@ export function fakeCapy(answers: Record<string, string>, kept?: string) {
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line) as [string, Record<string, unknown>]);
-  return { source, sink, seen, calls, remembered: () => memory };
+  /** From now on Capy answers this; text that is not answers makes it fail. */
+  const answer = (next: Record<string, string> | string) =>
+    writeFileSync(answersFile, typeof next === 'string' ? next : JSON.stringify(next));
+  return { source, sink, seen, calls, reached, answer, remembered: () => memory };
 }

@@ -176,6 +176,11 @@ export function ago(at: number, now: number): string {
   return hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} j`;
 }
 
+const EXACT = new Intl.DateTimeFormat('fr', { dateStyle: 'medium', timeStyle: 'short' });
+
+/** « 24 déc. 2026, 14:32 »: what « 3 h » stands for. */
+export const exactTime = (at: number): string => EXACT.format(at);
+
 const MAX_AGENTS = 8;
 
 /** « 2 sous-agents au travail, 5 ont fini » */

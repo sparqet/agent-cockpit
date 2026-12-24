@@ -15,7 +15,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
-import { prefersStill, useStored } from '../lib/hooks.ts';
+import { prefersStill, useFocusBack, useStored } from '../lib/hooks.ts';
 import { useLeaving } from '../lib/leaving.ts';
 import { countAgents, latestAgents } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
@@ -23,6 +23,7 @@ import { CardView, isStale, useCardRequest } from './card.tsx';
 import { Rail, type RailGroup } from './rail.tsx';
 import { Answers, hasAnswers } from './choices.tsx';
 import { Composer } from './composer.tsx';
+import { ConfirmButton } from './confirm-button.tsx';
 import { Conversation, type Outgoing } from './conversation.tsx';
 import { TaskList } from './progress.tsx';
 import { SessionTitle } from './session-title.tsx';
@@ -59,6 +60,8 @@ interface Props {
   /** Shows another session in its place. */
   onSwitch: (key: string) => void;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
+  /** Puts the session with the finished ones, or back with the others. */
+  onSettle: (session: Session) => void;
   onClose: () => void;
 }
 
@@ -101,7 +104,8 @@ export function Focus(props: Props) {
   const { session, threads, opener, nameOf, withCard, origin, instant, rail, review, others } = props;
   const opened = threads.filter(({ agent }) => agent === session.agent);
   const given = threads.filter(({ agent }) => agent !== session.agent);
-  const { onNext, onOpen, onSwitch, attempt, onClose } = props;
+  const { onNext, onOpen, onSwitch, attempt, onSettle, onClose } = props;
+  useFocusBack();
   const [listed, setListed] = useStored('rail', true);
   const agentName = nameOf(session.agent);
   const departing = useLeaving(session.key);
@@ -177,7 +181,13 @@ export function Focus(props: Props) {
       className={`backdrop ${leaving ? 'is-leaving' : ''}`}
       onMouseDown={(event) => event.target === event.currentTarget && leave()}
     >
-      <section ref={panel} className={`focus is-${session.status}`} role="dialog" aria-label={session.title}>
+      <section
+        ref={panel}
+        className={`focus is-${session.status}`}
+        role="dialog"
+        aria-modal
+        aria-label={session.title}
+      >
         <header>
           <button
             className={`icon ${listed ? 'on' : ''}`}
@@ -197,6 +207,7 @@ export function Focus(props: Props) {
             session={session}
             as="h1"
             renaming={renaming}
+            onRename={() => setRenaming(true)}
             onDone={() => setRenaming(false)}
             attempt={attempt}
           />
@@ -220,14 +231,18 @@ export function Focus(props: Props) {
             </button>
           )}
           {terminal && (
-            <button className="soft" onClick={() => void attempt(() => api.act(session.key, 'stop'))}>
+            <ConfirmButton
+              confirm="Confirmer l’arrêt"
+              title="Arrête cet agent et ferme son terminal"
+              onConfirm={() => void attempt(() => api.act(session.key, 'stop'))}
+            >
               <Power size={14} /> Arrêter
-            </button>
+            </ConfirmButton>
           )}
           <button
             className="soft"
             onClick={() => {
-              void api.mark(session.key, { settled: !session.settled });
+              onSettle(session);
               onClose();
             }}
           >

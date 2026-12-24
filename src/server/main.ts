@@ -11,7 +11,7 @@ import { CodexSource } from './sources/codex/source.ts';
 import type { Source } from './sources/source.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
-import { codeVersion } from './version.ts';
+import { codeCommit, codeVersion } from './version.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('../../dist', import.meta.url));
 
@@ -36,6 +36,7 @@ export async function startCockpit(): Promise<Cockpit> {
   const version = codeVersion();
   hub.setMeta({
     version,
+    commit: codeCommit(),
     notifications: config.value.notifications,
     sharing: config.value.sharing,
     features: config.value.features,
@@ -49,10 +50,12 @@ export async function startCockpit(): Promise<Cockpit> {
   const command = capyCommand(config.value);
   const capy =
     command &&
-    new CapySource(command, () => hub.watched, {
-      read: () => store.kept('capy'),
-      write: (value) => store.keep('capy', value),
-    });
+    new CapySource(
+      command,
+      () => hub.watched,
+      { read: () => store.kept('capy'), write: (value) => store.keep('capy', value) },
+      (reachable) => hub.setMeta({ unreachable: reachable ? [] : ['capy'] }),
+    );
   if (capy) sources.push(capy);
 
   const terminals = new Terminals(

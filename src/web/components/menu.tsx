@@ -28,7 +28,15 @@ export function Menu({ className = '', title, label, children }: Props) {
       <summary className={className} title={title} aria-label={title}>
         {label}
       </summary>
-      <div>{children}</div>
+      <div
+        onClick={(event) => {
+          // A button of the panel does one thing and is done; a box to tick may be followed by another.
+          if (box.current && event.target instanceof Element && event.target.closest('button'))
+            box.current.open = false;
+        }}
+      >
+        {children}
+      </div>
     </details>
   );
 }

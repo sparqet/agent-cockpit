@@ -150,8 +150,12 @@ export interface PlanUsage {
 export interface CockpitState {
   /** Version of the server; a page built for another one reloads. */
   version: string;
+  /** The commit the cockpit runs, when its folder is a repository: what an update is checked against. */
+  commit?: string;
   sessions: Session[];
   agents: Agent[];
+  /** Agents whose own service does not answer: what the wall shows of them dates from its last answer. */
+  unreachable: string[];
   usage?: PlanUsage;
   notifications: boolean;
   /** Whether Claude sessions started elsewhere send the message they suggest. */

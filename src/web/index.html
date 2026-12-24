@@ -6,6 +6,16 @@
     <meta name="color-scheme" content="dark light" />
     <title>Agent Cockpit</title>
     <link rel="icon" href="./icon.svg" />
+    <script>
+      // Before the first drawing, so that the page never flashes in the other theme.
+      try {
+        var stored = localStorage.getItem('cockpit.dark');
+        var dark = stored === null ? matchMedia('(prefers-color-scheme: dark)').matches : stored === 'true';
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (failure) {
+        // The page chooses once it runs.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

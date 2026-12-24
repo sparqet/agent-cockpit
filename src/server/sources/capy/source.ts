@@ -19,6 +19,8 @@ const WATCHED = 45_000;
 const UNATTENDED = 5 * 60_000;
 /** After a message left: its thread wakes up, then answers, and the user is waiting for both. */
 const AWAITED = { every: 12_000, during: 5 * 60_000 };
+/** Refreshes that fail in a row before Capy is said not to answer: one alone is a passing cut. */
+const MISSES = 2;
 /** Threads whose latest messages are fetched at each refresh, to keep requests few. */
 const MAX_READS = 12;
 /** Enough to find the last answer, what was asked since, and the summary before it. */
@@ -117,6 +119,7 @@ export class CapySource implements Source {
   readonly #tools: McpToolbox;
   readonly #isWatched: () => boolean;
   readonly #memory?: Memory;
+  readonly #onReach?: (reachable: boolean) => void;
   readonly #known = new Map<string, Gist & { at: number }>();
   #sink?: Sink;
   #projects: CapyProject[] = [];
@@ -124,13 +127,21 @@ export class CapySource implements Source {
   #refreshedAt = 0;
   #awaitedUntil = 0;
   #refreshing = false;
+  #missed = 0;
   /** A read planned before the stop would start Capy's server again. */
   #stopped = false;
 
-  constructor(command: string[], isWatched: () => boolean, memory?: Memory) {
+  /** `onReach` is told when Capy stops answering, then when it answers again. */
+  constructor(
+    command: string[],
+    isWatched: () => boolean,
+    memory?: Memory,
+    onReach?: (reachable: boolean) => void,
+  ) {
     this.#tools = new McpToolbox(command);
     this.#isWatched = isWatched;
     this.#memory = memory;
+    this.#onReach = onReach;
     try {
       const known = JSON.parse(memory?.read() ?? '[]') as [string, Gist & { at: number }][];
       for (const [id, gist] of known) this.#known.set(id, gist);
@@ -164,6 +175,8 @@ export class CapySource implements Source {
     try {
       await this.#readProjects();
       const threads = parseThreads(await this.#tools.call('capy_threads', { limit: 40 }));
+      if (this.#missed >= MISSES) this.#onReach?.(true);
+      this.#missed = 0;
       for (const thread of threads) this.#report(thread);
       const changed = threads
         .filter((thread) => this.#known.get(thread.id)?.at !== thread.lastActivityAt)
@@ -185,6 +198,8 @@ export class CapySource implements Source {
       }
     } catch (error) {
       console.error('[cockpit] capy:', error instanceof Error ? error.message : error);
+      this.#missed += 1;
+      if (this.#missed === MISSES) this.#onReach?.(false);
     } finally {
       this.#refreshing = false;
     }

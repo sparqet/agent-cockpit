@@ -47,6 +47,7 @@ export class Hub implements Sink {
   #meta: Meta = {
     version: '',
     agents: [],
+    unreachable: [],
     notifications: false,
     suggestions: false,
     standing: false,
