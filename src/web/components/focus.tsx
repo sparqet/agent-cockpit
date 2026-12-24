@@ -249,7 +249,8 @@ export function Focus(props: Props) {
                             ? 'Il date d’avant la dernière réponse.'
                             : !summed && 'Cette session n’en a pas encore.'}
                       </span>
-                      {request.can && (
+                      {/* Claude writes it again with each answer: asking is for one that fell behind. */}
+                      {request.can && (stale || !summed) && (
                         <button
                           className="soft summary-refresh"
                           title="Lui envoie un message. Compte comme un message."

@@ -131,13 +131,14 @@ forgotten everything about the work:
 > - ⏳ Paul is checking the text of the e-mail that customers will receive.
 > - 👉 Tell me if I can put the update online: the shop stays open meanwhile.
 
-The window shows that card with the same marks, and so does the top of the enlarged window. It is always the
-latest one: Claude writes it again with each answer. The conversation in the cockpit leaves it out, so that you
+The window shows that card with the same marks. It is always the latest one: Claude writes it again with each
+answer, and after each step of a long piece of work, so there is nothing to refresh. The conversation in the cockpit leaves it out, so that you
 do not read it twice; Claude Desktop shows all that Claude writes, the card included. A session with something
 for you to do goes to **À toi**, and is counted on **Faire le point**.
 
-**Demander le résumé** asks a session that has none yet to write it, and the circular arrow on a window asks for
-a fresh one. A thin line says so when the card tells an earlier state than the last answer. Each counts as a message. When several resting sessions have no card, the cockpit offers to ask
+**Demander le résumé** asks a session that has none yet to write it: one you have not written to since the
+setting was turned on. When an answer came without its card, a thin line says that the card tells an earlier
+state and offers to ask for a fresh one. Each counts as a message. When several resting sessions have no card, the cockpit offers to ask
 them all, after telling you how many messages that sends; sessions at work are left alone.
 
 This adds a [hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings, which joins the request to

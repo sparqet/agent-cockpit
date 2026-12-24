@@ -1,4 +1,4 @@
-import { Check, FolderPlus, Maximize2, Pencil, Pin, RefreshCw, Undo2 } from 'lucide-react';
+import { Check, FolderPlus, Maximize2, Pencil, Pin, Undo2 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -65,15 +65,6 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
           attempt={attempt}
         />
         <div className="tile-tools">
-          {request.can && session.topic && (
-            <button
-              className="icon"
-              title="Actualiser le résumé. Compte comme un message."
-              onClick={request.ask}
-            >
-              <RefreshCw size={13} />
-            </button>
-          )}
           <button className="icon" title="Renommer" onClick={() => setRenaming(true)}>
             <Pencil size={13} />
           </button>
