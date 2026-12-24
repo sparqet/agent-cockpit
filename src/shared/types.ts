@@ -20,6 +20,12 @@ export interface PullRequest {
   state?: string;
 }
 
+/** An answer the agent prepared: what its button says, and the message it sends. */
+export interface Choice {
+  label: string;
+  message: string;
+}
+
 export interface Lead {
   key: string;
   at: number;
@@ -54,8 +60,10 @@ export interface Session {
   detail?: string;
   /** What it expects from the user. */
   ask?: string;
-  /** Messages the agent proposes, ready to send, the best one first. */
+  /** Next messages it suggests, to be reviewed before they are sent. */
   replies: string[];
+  /** Buttons it offers to answer its question. */
+  choices: Choice[];
   /** Whether a process holds the session right now. */
   live: boolean;
   startedAt?: number;

@@ -8,6 +8,8 @@ import { asArray, asObject, asString, type Json } from '../../lib/values.ts';
 
 const KEPT = 7 * 24 * 60 * 60_000;
 const EVENT = 'SubagentStop';
+/** Claude Code suggests a few words, never a text. */
+const MAX_LENGTH = 300;
 
 /** Next message Claude Code suggests, the one it shows in grey in its own prompt. */
 export interface Suggestion {
@@ -17,11 +19,16 @@ export interface Suggestion {
   text: string;
 }
 
+/** Other internal agents end the same way: they hand back data, or a summary of the conversation. */
+function isMessage(text: string): boolean {
+  return text !== '' && text.length <= MAX_LENGTH && !/^[{[<]|\n/.test(text);
+}
+
 export function parseSuggestion(data: Json): Suggestion | undefined {
   const [sessionId, promptId] = [asString(data.session_id), asString(data.prompt_id)];
   const text = redact(asString(data.last_assistant_message)?.trim() ?? '');
   // Sub-agents have a type; the internal agent that writes suggestions has none.
-  if (!sessionId || !promptId || !text || data.agent_type !== '') return undefined;
+  if (!sessionId || !promptId || !isMessage(text) || data.agent_type !== '') return undefined;
   return { sessionId, promptId, text };
 }
 

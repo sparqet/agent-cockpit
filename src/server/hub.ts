@@ -181,6 +181,7 @@ function buildSession(
     detail: observed?.detail,
     ask: observed?.ask,
     replies: observed?.replies ?? [],
+    choices: observed?.choices ?? [],
     live: observed?.live ?? terminal !== undefined,
     startedAt: observed?.startedAt ?? terminal?.startedAt,
     lastAt,

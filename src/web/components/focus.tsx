@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { AgentLogo } from './agent-logo.tsx';
+import { Choices } from './choices.tsx';
 import { Composer } from './composer.tsx';
 import { Conversation } from './conversation.tsx';
 import { TaskList } from './progress.tsx';
@@ -118,6 +119,8 @@ export function Focus({ session, threads, nameOf, onOpen, attempt, onClose }: Pr
               <>
                 <Conversation key={session.key} sessionKey={session.key} />
                 <div className="column">
+                  {session.choices.length > 0 && session.ask && <p className="question">{session.ask}</p>}
+                  <Choices session={session} attempt={attempt} />
                   <Composer
                     session={session}
                     attempt={attempt}

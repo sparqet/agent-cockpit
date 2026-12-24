@@ -4,6 +4,7 @@ import type { Store } from '../../store.ts';
 import { HistoryIndex } from '../history-index.ts';
 import type { History } from '../history.ts';
 import { sessionKey, type Observed, type Sink, type Source } from '../source.ts';
+import type { Closing } from './closing.ts';
 import { DesktopMetadata, type DesktopSession } from './desktop.ts';
 import { LiveSessions, type LiveSession } from './live.ts';
 import { readChat } from './messages.ts';
@@ -29,10 +30,18 @@ const WAITING: Record<string, string> = {
   'sandbox request': 'Attend une autorisation réseau',
 };
 
+/** The question that ended the last turn, unless something was said since. */
+function closingOf({ history, desktop }: Facts): Closing | undefined {
+  if (history?.proposed) return { ask: history.question, choices: history.proposed };
+  const closing = desktop?.closing;
+  return closing && closing.after === history?.answerId ? closing : undefined;
+}
+
 type Judgement = Pick<Observed, 'status' | 'headline' | 'ask'>;
 
 /** State of a session, from the most to the least authoritative evidence. */
-export function judge({ history, desktop, live }: Facts): Judgement {
+export function judge(facts: Facts): Judgement {
+  const { history, desktop, live } = facts;
   const said = history?.said;
   if (live?.status === 'waiting') {
     const waiting = WAITING[live.waitingFor ?? ''] ?? 'Attend ton intervention';
@@ -47,16 +56,18 @@ export function judge({ history, desktop, live }: Facts): Judgement {
   if (error) return { status: 'error', headline: error };
 
   const summary = desktop?.summary;
-  const question = history?.question ?? desktop?.ask;
+  const closing = closingOf(facts);
+  const question = closing?.ask ?? history?.question;
   // Once the agent has summed up its turn, its last words are that summary.
-  const headline = (history?.proposed ? said : summary?.detail) || said;
+  const headline = closing?.recap ?? ((history?.proposed ? said : summary?.detail) || said);
   if (summary?.category === 'blocked') {
     return { status: 'attention', headline, ask: question ?? (summary.action || undefined) };
   }
+  if (closing?.choices.length) return { status: 'attention', headline, ask: question };
   if (summary) return { status: 'done', headline, ask: question };
   if (history?.turn === 'agent') return { status: 'idle', headline: 'Interrompue avant la fin' };
   if (history?.mission) {
-    return { status: history.proposed?.length ? 'attention' : 'done', headline, ask: question };
+    return { status: 'done', headline, ask: question };
   }
   return { status: live ? 'idle' : 'unknown' };
 }
@@ -74,12 +85,15 @@ function settleSubAgents(agents: SubAgent[], running: boolean): SubAgent[] {
     : agents.map((agent) => (agent.status === 'running' ? { ...agent, status: 'done' } : agent));
 }
 
-/** What the user can send as is. Only the agent's own words: the cockpit makes none up. */
-function readyReplies({ history, live, suggestion }: Facts, status: Status): string[] {
+/** What the user can send next. Only the agent's own words: the cockpit makes none up. */
+function proposals(facts: Facts, status: Status): Pick<Observed, 'replies' | 'choices'> {
+  const { history, live, suggestion } = facts;
   // A prompt is answered with its own choices, not with a message.
-  if (status === 'working' || live?.status === 'waiting') return [];
-  const current = suggestion && suggestion.promptId === history?.promptId ? [suggestion.text] : [];
-  return [...new Set([...current, ...(history?.proposed ?? [])])];
+  if (status === 'working' || live?.status === 'waiting') return {};
+  return {
+    replies: suggestion && suggestion.promptId === history?.promptId ? [suggestion.text] : [],
+    choices: closingOf(facts)?.choices,
+  };
 }
 
 /** Agents and scripts also run Claude Code; those runs leave files that nobody will come back to. */
@@ -117,7 +131,7 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
     headline,
     detail: status === 'working' ? history?.doing : history?.said,
     ask,
-    replies: readyReplies(facts, status),
+    ...proposals(facts, status),
     live: running,
     startedAt: history?.startedAt ?? desktop?.createdAt,
     lastAt: Math.max(history?.lastAt ?? 0, desktop?.lastActivityAt ?? 0),

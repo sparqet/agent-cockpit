@@ -602,6 +602,50 @@ kbd {
   border: 0;
 }
 
+/* Answers prepared by the agent */
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
+  padding: 0 12px 9px;
+}
+
+.choices .soft {
+  max-width: 100%;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.choices .soft span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.choices .soft:first-child {
+  border-color: var(--attention);
+}
+
+.choices .soft:disabled {
+  opacity: 0.5;
+}
+
+.focus .choices {
+  padding: 0 0 10px;
+}
+
+.focus .choices .soft {
+  height: 32px;
+  font-size: 13px;
+}
+
+.question {
+  margin-bottom: 8px;
+  color: var(--attention);
+}
+
 /* Composer */
 
 .composer {

@@ -4,6 +4,7 @@ import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { sameCard, type Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
+import { Choices } from './choices.tsx';
 import { Composer } from './composer.tsx';
 import { Progress } from './progress.tsx';
 import { StatusIcon } from './status.tsx';
@@ -96,6 +97,7 @@ function TileView({ card, nameOf, when, fresh, attempt, onExpand }: Props) {
         <Gist session={session} />
       </div>
       <Threads threads={threads.slice(0, MAX_THREADS)} nameOf={nameOf} onOpen={onExpand} />
+      <Choices session={session} attempt={attempt} />
       <Composer session={session} attempt={attempt} onExpand={expand} />
     </article>
   );

@@ -100,8 +100,8 @@ the mobile app too, and Anthropic keeps their transcript on its servers. It is o
 The cockpit asks no model and makes nothing up. A window shows your last request, the summary that Claude
 Desktop or the agent wrote at the end of its turn (sometimes in English), and what it expects from you.
 
-Ready answers are the message Claude Code suggests next, then the answers Claude prepared when it ended its
-turn. For sessions that run in Claude Desktop, press **Activer** when the cockpit offers it: this adds a
+When Claude ends its turn with a question and buttons, the same buttons are in the window: one click sends the
+answer. The message Claude Code suggests next is shown in grey: press Tab to take it. For sessions that run in Claude Desktop, press **Activer** when the cockpit offers it: this adds a
 [hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings that hands over each suggestion, and
 the same switch removes it. Suggestions count slightly toward your plan, as in any Claude Code window.
 

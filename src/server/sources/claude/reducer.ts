@@ -2,6 +2,7 @@ import { basename } from 'node:path';
 import type { Task } from '../../../shared/types.ts';
 import { oneLine } from '../../lib/redact.ts';
 import { asArray, asNumber, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
+import { parseClosing } from './closing.ts';
 import { agentSaid, lead, newMission, pushSubAgent, touch, type History } from '../history.ts';
 
 /** Bookkeeping lines, often large, that say nothing about the work. They start with their type. */
@@ -117,13 +118,10 @@ function updatePlan(history: History, input: Json): void {
 /** End of a turn in the desktop app: a summary, a question and the answers proposed for it. */
 function wrapUp(history: History, input: Json): void {
   history.proposed = undefined;
-  agentSaid(history, asString(input.recap) ?? '');
-  history.question = asString(input.ask) && oneLine(String(input.ask), 240);
-  history.proposed = asArray(input.actions).flatMap((item) => {
-    const action = asObject(item);
-    const message = asString(action?.message) ?? asString(action?.label);
-    return message ? [message] : [];
-  });
+  const { recap, ask, choices } = parseClosing(input);
+  agentSaid(history, recap ?? '');
+  history.question = ask;
+  history.proposed = choices;
 }
 
 function toolUse(history: History, id: string, name: string, input: Json): void {
@@ -191,6 +189,7 @@ function assistant(history: History, entry: Json): void {
     history.turn = 'user';
     return;
   }
+  history.answerId = asString(entry.uuid);
   history.error = undefined;
   history.model = asString(message.model) ?? history.model;
   history.turn = message.stop_reason === 'end_turn' ? 'user' : 'agent';
@@ -209,6 +208,7 @@ function assistant(history: History, entry: Json): void {
 
 function user(history: History, entry: Json): void {
   history.promptId = asString(entry.promptId) ?? history.promptId;
+  history.answerId = undefined;
   const content = asObject(entry.message)?.content;
   for (const item of asArray(content)) {
     const block = asObject(item);

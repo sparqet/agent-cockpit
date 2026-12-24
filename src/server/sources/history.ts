@@ -1,4 +1,4 @@
-import type { Lead, PullRequest, SubAgent, Task } from '../../shared/types.ts';
+import type { Choice, Lead, PullRequest, SubAgent, Task } from '../../shared/types.ts';
 import { closingQuestion, headline, oneLine } from '../lib/redact.ts';
 
 /** Summary of a conversation file, built line by line and stored between two runs. */
@@ -28,7 +28,9 @@ export interface History {
   /** Question its last message ends with. */
   question?: string;
   /** Answers it proposed; set, even empty, once it has summed up its turn. */
-  proposed?: string[];
+  proposed?: Choice[];
+  /** Id of the agent's last message, until someone writes after it. */
+  answerId?: string;
   tasks: Task[];
   /** Ids given to `tasks` by agents that update them one by one. */
   taskIds: string[];

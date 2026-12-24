@@ -5,6 +5,7 @@ import type { PlanUsage, PullRequest } from '../../../shared/types.ts';
 import { oneLine } from '../../lib/redact.ts';
 import { coalesce, SerialQueue } from '../../lib/schedule.ts';
 import { asArray, asNumber, asObject, asString, type Json } from '../../lib/values.ts';
+import { parseClosing, type Closing } from './closing.ts';
 
 export interface DesktopSession {
   /** Id of the Claude Code session behind the Desktop one. */
@@ -22,7 +23,8 @@ export interface DesktopSession {
   errorAt?: number;
   /** State the app itself wrote at the end of the last turn. */
   summary?: { id: string; category: string; detail: string; action: string };
-  ask?: string;
+  /** Question left open at the end of a turn. The app keeps it after the user has answered. */
+  closing?: Closing & { after: string };
   pullRequests: PullRequest[];
 }
 
@@ -41,6 +43,7 @@ export function parseDesktopSession(data: Json): DesktopSession | undefined {
   const summary = asObject(data.postTurnSummary);
   const category = asString(summary?.status_category);
   const box = asObject(data.answerBox);
+  const after = asString(box?.afterUuid);
   const appId = asString(data.sessionId);
   return {
     id,
@@ -62,7 +65,7 @@ export function parseDesktopSession(data: Json): DesktopSession | undefined {
           action: oneLine(asString(summary?.needs_action) ?? '', 300),
         }
       : undefined,
-    ask: asString(box?.ask),
+    closing: box && after ? { ...parseClosing(box), after } : undefined,
     pullRequests: parsePullRequests(data.prs),
   };
 }

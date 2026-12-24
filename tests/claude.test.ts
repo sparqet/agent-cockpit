@@ -94,8 +94,12 @@ test('the summary and the answers an agent prepares win over its full answer', (
   const session = observeClaude('s1', { history });
   assert.equal(session?.status, 'attention');
   assert.equal(session?.ask, 'Deploy?');
-  assert.deepEqual(session?.replies, ['Yes, deploy', 'Later']);
-  assert.deepEqual(observeClaude('s1', { history, live: { id: 's1', status: 'busy' } })?.replies, []);
+  const choices = [
+    { label: 'Yes', message: 'Yes, deploy' },
+    { label: 'Later', message: 'Later' },
+  ];
+  assert.deepEqual(session?.choices, choices);
+  assert.equal(observeClaude('s1', { history, live: { id: 's1', status: 'busy' } })?.choices, undefined);
   assert.equal(read([said(1, 'Fix it'), ...ended, said(4, 'Later')]).proposed, undefined);
 });
 
@@ -109,6 +113,22 @@ test('the message Claude suggests comes first, and only for the request it follo
   reduceClaude(history, { ...said(3, 'No'), promptId: 'p2' });
   assert.deepEqual(observeClaude('s1', { history, suggestion })?.replies, []);
   assert.equal(parseSuggestion({ ...hook, agent_type: 'Explore' }), undefined);
+  for (const data of ['{"ask": "Send?"}', '<summary>\nAll of it', 'word '.repeat(100)]) {
+    assert.equal(parseSuggestion({ ...hook, last_assistant_message: data }), undefined);
+  }
+});
+
+test('the buttons of Claude Desktop show until someone writes after them', () => {
+  const history = read([said(1, 'Fix it'), answered(2, [text('Fixed. Deploy?')])]);
+  const box = { recap: 'Ready.', ask: 'Send it?', actions: [{ label: 'Send' }, { label: 'Not yet' }] };
+  const desktop = parseDesktopSession({ cliSessionId: 's1', answerBox: { ...box, afterUuid: 'a2' } });
+  const session = observeClaude('s1', { history, desktop });
+  assert.deepEqual(
+    [session?.status, session?.headline, session?.ask, session?.choices?.map(({ message }) => message)],
+    ['attention', 'Ready.', 'Send it?', ['Send', 'Not yet']],
+  );
+  reduceClaude(history, answered(3, [text('One more thing.')]));
+  assert.deepEqual(observeClaude('s1', { history, desktop })?.choices, undefined);
 });
 
 test('a running process has the last word on the status', () => {
