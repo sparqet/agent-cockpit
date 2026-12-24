@@ -69,6 +69,7 @@ export async function startCockpit(): Promise<Cockpit> {
   const cloud = config.value.cloud
     ? new CloudSource({
         folder: join(paths.data, 'cloud'),
+        claude: paths.claude,
         sessions: () => hub.state().sessions,
         isWatched: () => hub.watched,
         onSession: (id) => claude.hide(id),

@@ -57,7 +57,7 @@ export interface Lead {
  * - desktop: typed into Claude Desktop, which knows the session
  * - remote: sent through the agent's own service
  * - terminal: only by typing in the agent's terminal
- * - cloud: through Claude's servers, once the user gave its address; nothing of it can be read
+ * - cloud: through Claude's servers, to a session of which only copies can be read
  * - none: not from here
  */
 export type Reach = 'direct' | 'resume' | 'desktop' | 'remote' | 'cloud' | 'terminal' | 'none';
@@ -120,7 +120,7 @@ export interface Session {
   sent?: number;
   /** Messages that leave by themselves, one after the other, each time the agent has finished. */
   queue: Queued[];
-  /** Id of a cloud session, once the user gave it: Claude lists those sessions without it. */
+  /** Id of a cloud session, known once its conversation was read. */
   cloudId?: string;
   /** Set while the user has put it off. */
   later?: Later;

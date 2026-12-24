@@ -13,13 +13,14 @@ const ICONS: Record<Status, typeof Hand> = {
 
 interface Props {
   status: Status;
-  /** Set for a session in the cloud, whose state nobody can tell from here. */
+  /** Set for a session in the cloud, whose state is told once its discussion was read. */
   cloud?: boolean;
 }
 
 export function StatusIcon({ status, cloud }: Props) {
-  const Icon = cloud ? Cloud : ICONS[status];
-  const label = cloud ? t.cloud.mark : t.status[status];
+  const isUnread = cloud === true && status === 'unknown';
+  const Icon = isUnread ? Cloud : ICONS[status];
+  const label = isUnread ? t.cloud.mark : t.status[status];
   return (
     <span className={`status is-${status}`} role="img" aria-label={label} title={label}>
       <Icon size={14} strokeWidth={2.4} />

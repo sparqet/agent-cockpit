@@ -23,6 +23,8 @@ import { AgentLogo } from './agent-logo.tsx';
 import { t } from '../../shared/texts/index.ts';
 
 const NEAR_BOTTOM = 120;
+/** How often a copy on screen is asked for again. */
+const COPY_CHECK = 20_000;
 const DAY_CHECK = 10 * 60_000;
 /** How long a new answer takes to be written out, whatever its length. */
 const WRITING = { perCharacter: 5, least: 400, most: 2400 };
@@ -182,11 +184,13 @@ interface Props {
   working?: Working;
   /** Until when the user had seen it before this visit, when something came since. */
   visited?: number;
+  /** Read from a copy, which a fresher one replaces as long as someone asks for it. */
+  copied?: boolean;
   /** In a small window: only the last request and what the agent answered since. */
   recent?: boolean;
 }
 
-export function Conversation({ sessionKey, outgoing, agent, working, visited, recent }: Props) {
+export function Conversation({ sessionKey, outgoing, agent, working, visited, recent, copied }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const lastEnd = useRef<string>(undefined);
@@ -216,8 +220,13 @@ export function Conversation({ sessionKey, outgoing, agent, working, visited, re
 
   useEffect(() => {
     void load();
-    return onMessages(sessionKey, () => void load());
-  }, [load, sessionKey]);
+    const again = copied ? setInterval(() => void load(), COPY_CHECK) : undefined;
+    const stop = onMessages(sessionKey, () => void load());
+    return () => {
+      clearInterval(again);
+      stop();
+    };
+  }, [copied, load, sessionKey]);
 
   useLayoutEffect(() => {
     // The conversation is read again at each change: only a longer one has something new at its end.

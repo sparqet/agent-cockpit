@@ -55,7 +55,8 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
 - **Answers made to be skimmed.** Titles and stressed words stand out, a long block of text is cut between two
   sentences, and its first sentence is in bold when its author stressed nothing. Not a word is added, removed or
   moved, and no model is called.
-- **Claude's cloud sessions too.** They have their own group, with their title and when they last moved.
+- **Claude's cloud sessions too.** They show on the wall like the others, with a small cloud: where they stand,
+  their questions and the answers prepared for them, their discussion, and a box to write to them.
 - **Names you choose.** The pencil renames a session. A Claude session is renamed with Claude's own command, so
   Claude Desktop shows the new name too; it calls no model. Other agents' sessions are renamed in the cockpit.
 - **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.
@@ -202,11 +203,12 @@ the same switch removes it. Suggestions count slightly toward your plan, as in a
   slowly, the cockpit reads the thread every 12 seconds during that time instead of every 45.
 - **Not from the cockpit yet:** stopping a session that runs in Claude Desktop, answering its permission
   requests, and attaching a file or an image to a message. Press **Open in Claude** for these.
-- **Claude cloud sessions** (claude.ai/code) show their title and when they last moved, about every five minutes,
-  for the projects you used on this computer in the last two weeks. The cockpit reads them from the list Claude
-  Code itself shows (`claude --teleport`), then closes it without choosing anything. Anthropic documents no way to
-  read their discussion or whether they await you, so the window says so and opens them in Claude. To write to one
-  from the cockpit, paste its session ID once: Claude hands the message over with `claude --cloud`.
+- **Claude cloud sessions** (claude.ai/code) are read from copies, for the projects you used on this computer in the
+  last two weeks. The cockpit lists them every five minutes and has Claude Code bring a copy of their conversation
+  (`claude --teleport`, the way Anthropic documents): every two minutes for one at work, every 20 seconds to a
+  minute for one you read, and only while the page is open. It calls no model and leaves the cloud session alone. Claude Code would switch your folder to the branch of that session: macOS forbids it to write in your projects during the copy. An answer therefore appears once written, not word by word, and what Claude summed
+  up in the cloud when its context was full is missing. Your messages go to the cloud session itself
+  (`claude --cloud`). Of two sessions of a project with the same name, only the latest is shown.
 - **Prepared messages** leave only while the cockpit runs.
 - **Voice** needs Claude Code signed in with a Claude subscription, and the microphone permission for the app
   that started the cockpit: your terminal, or Agent Cockpit itself. The words appear when you stop, not while
@@ -254,6 +256,8 @@ settings menu shows the commit the cockpit runs, and the top bar tells when a ne
   exists, to tell you that an update is there. Nothing about you or your sessions is sent, nothing is downloaded,
   and `"updates": false` turns it off.
 - API keys, tokens and passwords are masked in conversations. Terminals show what the agent shows.
+- The copies of your Claude cloud sessions stay in `~/.agent-cockpit/cloud`, readable by you alone. `"cloud": false`
+  stops them; delete that folder to remove them.
 - Agents' files are read, never written, except your Claude Code settings if you turn on the card
   Claude writes for its window, or the suggestions of Claude Desktop. To uninstall, turn both off, then delete this folder, `~/.agent-cockpit` and the
   app if you added it.

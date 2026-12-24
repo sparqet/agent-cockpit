@@ -141,15 +141,11 @@ export const en = {
     send: (count: number) => (count > 1 ? `Send ${count} messages` : 'Send 1 message'),
   },
   cloud: {
-    where: 'In Claude: the ⋯ menu of the session, then Copy › Session ID',
-    paste: 'To write here, paste its session ID…',
-    link: 'Link',
-    write: 'Leave a message…',
     writeWhy: 'The message waits in the cloud until Claude reads it',
     unread:
-      'Runs in Claude’s cloud. Claude tells when it last moved, but does not let its discussion be read here.',
+      'In Claude’s cloud. Its discussion shows here within a minute. To read it now, enlarge the window.',
     open: 'Read it in Claude',
-    openList: 'See the cloud sessions in Claude',
+    copy: 'You read a copy, refreshed every minute while it is open, more often when Claude works. What Claude has summed up in the cloud is not in it.',
     mark: 'In Claude’s cloud',
   },
   tile: {
@@ -443,8 +439,7 @@ export const en = {
     billedNote: 'Claude Code is tied to a billed API key, not to your subscription.',
     unreadableSettings: 'The settings file of Claude Code cannot be read: it is left as it is.',
     leaving: 'This message is already leaving.',
-    cloudAddress:
-      'This is not the address of a cloud session. In Claude: the ⋯ menu of the session, then Copy › Session ID.',
+    cloudUnread: 'Claude Code did not bring this discussion. Try again, or open it in Claude.',
     cloudUnsure: 'Claude Code did not say whether the message left. Look in Claude before you send it again.',
     cloudRefused: (reason: string) => `Claude did not take this message: ${reason}`,
     invalid: 'Invalid request',

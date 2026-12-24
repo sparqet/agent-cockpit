@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
@@ -56,8 +57,18 @@ export function fakeWorld() {
     elsewhere: (sessionId: string, status: string) => {
       writeFileSync(join(folder('fake/running'), 'other.json'), JSON.stringify({ sessionId, status }));
     },
+    /** Makes a project whose repository has an address. */
+    checkout: (path: string, origin: string) => {
+      const cwd = folder(path);
+      execFileSync('git', ['init', '-q', '-b', 'mine', cwd]);
+      execFileSync('git', ['-C', cwd, 'config', 'remote.origin.url', origin]);
+      return cwd;
+    },
     /** What Claude Code lists of the cloud, for every project. */
     inCloud: (list: string) => writeFileSync(join(folder('fake'), 'cloud.txt'), list),
+    /** The conversations of those sessions. One that is not given does not load. */
+    cloudTalks: (talks: { title: string; id: string; entries: object[] }[]) =>
+      writeFileSync(join(folder('fake'), 'cloud-talks.json'), JSON.stringify(talks)),
     /** Lines the stand-in noted about the cloud: the lists it showed, the messages it took, the keys it got. */
     cloud: (what: 'lists.jsonl' | 'sent.jsonl' | 'keys.txt') => {
       try {

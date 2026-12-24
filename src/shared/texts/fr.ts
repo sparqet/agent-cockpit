@@ -141,15 +141,11 @@ export const fr: Texts = {
     send: (count) => (count > 1 ? `Envoyer ${count} messages` : 'Envoyer 1 message'),
   },
   cloud: {
-    where: 'Dans Claude : menu ⋯ de la session, puis Copier › ID de session',
-    paste: 'Pour lui écrire d’ici, colle son ID de session…',
-    link: 'Relier',
-    write: 'Laisser un message…',
     writeWhy: 'Le message attend dans le cloud que Claude le lise',
     unread:
-      'Tourne dans le cloud de Claude. Claude dit quand elle a bougé, mais ne laisse pas lire sa discussion ici.',
+      'Dans le cloud de Claude. Sa discussion s’affiche ici d’ici une minute. Pour la lire tout de suite, agrandis la tuile.',
     open: 'La lire dans Claude',
-    openList: 'Voir les sessions cloud dans Claude',
+    copy: 'Tu lis une copie, rafraîchie chaque minute tant qu’elle est ouverte, plus souvent quand Claude travaille. Ce que Claude a résumé dans le cloud n’y est plus.',
     mark: 'Dans le cloud de Claude',
   },
   tile: {
@@ -441,8 +437,7 @@ export const fr: Texts = {
     billedNote: 'Claude Code est relié à une clé API facturée, pas à ton abonnement.',
     unreadableSettings: 'Le fichier de réglages de Claude Code est illisible : je n’y touche pas.',
     leaving: 'Ce message est déjà en train de partir.',
-    cloudAddress:
-      'Ce n’est pas l’adresse d’une session cloud. Dans Claude : menu ⋯ de la session, puis Copier › ID de session.',
+    cloudUnread: 'Claude Code n’a pas ramené cette discussion. Réessaie, ou ouvre-la dans Claude.',
     cloudUnsure: 'Claude Code n’a pas dit si le message est parti. Regarde dans Claude avant de le renvoyer.',
     cloudRefused: (reason) => `Claude n’a pas pris ce message : ${reason}`,
     invalid: 'Demande invalide',

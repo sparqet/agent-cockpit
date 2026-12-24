@@ -2,6 +2,7 @@ import {
   AlignLeft,
   Check,
   Clock3,
+  Cloud,
   FolderPlus,
   Maximize2,
   MessagesSquare,
@@ -103,6 +104,7 @@ function TileView(props: Props) {
     void attempt(() => api.mark(session.key, { size: next }));
   };
   const inCloud = session.reach === 'cloud';
+  const unread = inCloud && status === 'unknown';
   // The pointer on it, a moment: the user is reading.
   useSeen();
   const news = isNew(session);
@@ -112,14 +114,14 @@ function TileView(props: Props) {
     const timer = setTimeout(() => markSeen(session), READ_AFTER);
     return () => clearTimeout(timer);
   }, [over, news, session]);
-  const beside = !screen && !inCloud && span >= BESIDE.columns && height >= BESIDE.height;
-  const under = !screen && !inCloud && !beside && height >= UNDER;
+  const beside = !screen && !unread && span >= BESIDE.columns && height >= BESIDE.height;
+  const under = !screen && !unread && !beside && height >= UNDER;
   const both = beside || under;
-  const talking = both || (live && !screen && !inCloud);
+  const talking = both || (live && !screen);
   const sending = (text: string) => {
     setOutgoing((sent) => [...sent, { at: Date.now(), text }]);
     markSeen(session);
-    if (!both && !inCloud) showLive(true);
+    if (!both) showLive(true);
   };
   // Where a window dragged over this one would go.
   const [drop, setDrop] = useState<Side>();
@@ -214,7 +216,7 @@ function TileView(props: Props) {
           attempt={attempt}
         />
         <div className="tile-tools">
-          {!screen && !both && !inCloud && (
+          {!screen && !both && (
             <button
               className={`icon ${live ? 'on' : ''}`}
               title={live ? t.tile.backToSummary : t.tile.followHere}
@@ -259,7 +261,18 @@ function TileView(props: Props) {
       <div className="tile-main">
         <div className="tile-body" hidden={talking && !both} onClick={read}>
           <p className="where">
-            {session.project} · <time title={t.tile.lastActivity(exactTime(session.lastAt))}>{when}</time>
+            {inCloud && (
+              <span className="in-cloud" title={t.cloud.mark}>
+                <Cloud size={12} />
+              </span>
+            )}
+            {session.project}
+            {session.lastAt > 0 && (
+              <>
+                {' · '}
+                <time title={t.tile.lastActivity(exactTime(session.lastAt))}>{when}</time>
+              </>
+            )}
             {pr && ` · ${t.common.pullRequest(pr.number)}`}
           </p>
           {comesBack && (
@@ -276,7 +289,7 @@ function TileView(props: Props) {
               </button>
             </p>
           )}
-          {inCloud ? (
+          {unread ? (
             <CloudNote session={session} attempt={attempt} />
           ) : screen ? (
             <pre className="screen">
@@ -309,6 +322,7 @@ function TileView(props: Props) {
                 session.status === 'working' ? { doing: session.doing, sent: session.sent } : undefined
               }
               recent={!both}
+              copied={inCloud}
             />
             {!both && hasAnswers(session) && (
               <div className="todo">

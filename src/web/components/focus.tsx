@@ -24,7 +24,6 @@ import { AgentLogo } from './agent-logo.tsx';
 import { CardView, isStale, useCardRequest } from './card.tsx';
 import { Rail, type RailGroup } from './rail.tsx';
 import { Answers, hasAnswers } from './choices.tsx';
-import { CloudNote } from './cloud.tsx';
 import { Composer } from './composer.tsx';
 import { ConfirmButton } from './confirm-button.tsx';
 import { Conversation, type Outgoing } from './conversation.tsx';
@@ -232,7 +231,7 @@ export function Focus(props: Props) {
               ))}
             </nav>
           )}
-          {session.canOpen && !inCloud && (
+          {session.canOpen && (
             <button className="soft" onClick={() => void attempt(() => api.act(session.key, 'open'))}>
               <ExternalLink size={14} /> {t.focus.openInClaude}
             </button>
@@ -324,27 +323,15 @@ export function Focus(props: Props) {
                     </div>
                   </div>
                 )}
-                {inCloud ? (
-                  <div className="conversation">
-                    <div className="column">
-                      <CloudNote session={session} attempt={attempt} />
-                      {outgoing.map(({ at, text }) => (
-                        <div key={at} className="message user">
-                          {text}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <Conversation
-                    key={session.key}
-                    sessionKey={session.key}
-                    outgoing={outgoing}
-                    agent={{ id: session.agent, name: agentName }}
-                    working={working}
-                    visited={visited}
-                  />
-                )}
+                <Conversation
+                  key={session.key}
+                  sessionKey={session.key}
+                  outgoing={outgoing}
+                  agent={{ id: session.agent, name: agentName }}
+                  working={working}
+                  visited={visited}
+                  copied={inCloud}
+                />
                 <div className="column">
                   {!(unfolded && summed) && hasAnswers(session) && (
                     <div className="focus-answers">
@@ -420,6 +407,11 @@ export function Focus(props: Props) {
                 {session.model && ` · ${session.model}`}
               </p>
               <p>{session.project}</p>
+              {inCloud && (
+                <p>
+                  {t.cloud.mark}. {t.cloud.copy}
+                </p>
+              )}
               {session.branch && (
                 <p>
                   <GitBranch size={13} /> {session.branch}

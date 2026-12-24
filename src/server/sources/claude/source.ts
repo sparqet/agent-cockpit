@@ -77,7 +77,8 @@ export function judge(facts: Facts): Judgement {
   if (todo || closing?.choices.length) return { status: 'attention', ...found };
   if (summary) return { status: 'done', ...found };
   if (history?.turn === 'agent') return { status: 'idle', headline: t.sessions.cutShort };
-  if (history?.mission) return { status: 'done', ...found };
+  // The request itself may be lost, in a copy of a conversation that was summed up.
+  if (history?.mission || said) return { status: 'done', ...found };
   return { status: live ? 'idle' : 'unknown' };
 }
 

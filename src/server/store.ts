@@ -23,11 +23,10 @@ const ADDED = {
   size: 'TEXT',
   queue: 'TEXT',
   later: 'TEXT',
-  cloud_id: 'TEXT',
 };
 
 /** Bump when a reducer changes: histories are read again from the start. */
-const HISTORY_VERSION = 14;
+const HISTORY_VERSION = 15;
 
 /** What the user decided about a session's window. */
 export interface Marks {
@@ -46,8 +45,6 @@ export interface Marks {
   queue?: Queued[];
   /** When it comes back, once put off; then when it did. */
   later?: Later & { back?: number };
-  /** Id of a cloud session, given by the user. */
-  cloudId?: string;
 }
 
 const parsed = <Value>(json: unknown): Value | undefined =>
@@ -121,7 +118,6 @@ export class Store {
           size: parsed<Size>(row.size),
           queue: parsed<Queued[]>(row.queue),
           later: parsed<Marks['later']>(row.later),
-          cloudId: row.cloud_id === null ? undefined : String(row.cloud_id),
         },
       ]),
     );
@@ -130,7 +126,7 @@ export class Store {
   saveMarks(key: string, marks: Marks): void {
     this.#db
       .prepare(
-        'INSERT OR REPLACE INTO marks (key, pinned, hidden_at, feature, title, place, size, queue, later, cloud_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT OR REPLACE INTO marks (key, pinned, hidden_at, feature, title, place, size, queue, later) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         key,
@@ -142,7 +138,6 @@ export class Store {
         written(marks.size),
         written(marks.queue),
         written(marks.later),
-        marks.cloudId ?? null,
       );
   }
 

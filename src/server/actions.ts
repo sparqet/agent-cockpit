@@ -11,7 +11,8 @@ import { run } from './lib/run.ts';
 import { asObject, asString } from './lib/values.ts';
 import type { CapySource } from './sources/capy/source.ts';
 import { sessionKey } from './sources/source.ts';
-import { cloudIdIn, cloudLink, sendToCloud, type CloudSource } from './sources/claude/cloud.ts';
+import type { CloudSource } from './sources/claude/cloud.ts';
+import { cloudLink, sendToCloud } from './sources/claude/cloud-command.ts';
 import type { ClaudeSource } from './sources/claude/source.ts';
 import { desktopLink, typeInDesktop } from './sources/claude/type-in-desktop.ts';
 import { oneLine } from './lib/redact.ts';
@@ -177,8 +178,7 @@ export class Actions {
 
   async #send(key: string, text: string): Promise<string> {
     const target = await this.#deliver(key, text);
-    // Nothing tells when a cloud session takes a message up.
-    if (this.#hub.session(target)?.reach !== 'cloud') this.#hub.sent(target);
+    this.#hub.sent(target);
     return target;
   }
 
@@ -252,20 +252,13 @@ export class Actions {
     await this.#scribe.listen([...new Set(folders)].slice(0, TRUSTED_FOLDERS));
   }
 
-  /** Remembers which cloud session a window stands for, from its id or its address. */
-  linkCloud(key: string, address: string): void {
-    const id = cloudIdIn(address);
-    if (this.#session(key).reach !== 'cloud' || !id) throw new Refusal(t.refused.cloudAddress);
-    this.#hub.setCloudId(key, id);
-  }
-
-  async #leaveInCloud({ cloudId }: Session, message: string): Promise<void> {
-    if (!cloudId) throw new Refusal(t.refused.cloudAddress);
+  async #leaveInCloud({ id, cloudId }: Session, message: string): Promise<void> {
+    if (!cloudId) throw new Refusal(t.refused.cloudUnread);
     await this.#requireSubscription();
     const { error, unsure } = await sendToCloud(cloudId, message);
     if (unsure) throw new Refusal(t.refused.cloudUnsure);
     if (error !== undefined) throw new Refusal(t.refused.cloudRefused(oneLine(error, 300)));
-    this.#cloud?.refresh();
+    this.#cloud?.written(id);
   }
 
   /** Turns the microphone off and gives what was said. */

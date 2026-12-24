@@ -3,10 +3,14 @@ import { oneLine } from '../../lib/redact.ts';
 import { asArray, asString, type Json } from '../../lib/values.ts';
 import { t } from '../../../shared/texts/index.ts';
 
-/** Tools whose effect is shown elsewhere in the window. */
+/** How Claude sums up its turn: in Claude Desktop, and in the cloud. */
+export const WRAP_UPS = new Set(['mcp__ccd_turn__wrap_up', 'WrapUp']);
+
+/** Tools whose effect is shown elsewhere in the window, or that say nothing of the work. */
 export const SILENT_TOOLS = new Set([
+  ...WRAP_UPS,
   'mcp__ccd_turn__update_plan',
-  'mcp__ccd_turn__wrap_up',
+  'ReadNotifications',
   'TodoWrite',
   'TaskCreate',
   'TaskUpdate',

@@ -685,7 +685,7 @@ export function App() {
       {delaying && (
         <LaterPicker
           session={delaying}
-          working={sessions.filter(({ status, reach }) => status === 'working' && reach !== 'cloud')}
+          working={sessions.filter(({ status }) => status === 'working')}
           now={now}
           nameOf={nameOf}
           onChoose={(later) => putOff(delaying, later)}

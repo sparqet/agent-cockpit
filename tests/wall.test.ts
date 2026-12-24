@@ -60,7 +60,7 @@ test('groups come in order: what waits, what works, what can go on, and what the
   );
 });
 
-test('what was put off waits apart, asks nothing, and leaves its feature; the cloud has its own group', () => {
+test('what was put off waits apart, asks nothing, and leaves its feature; a cloud session not read yet has its own group', () => {
   const later = { until: 1 };
   const sessions = [
     session('a', { status: 'attention', later, feature: 'Wallet' }),
@@ -68,13 +68,14 @@ test('what was put off waits apart, asks nothing, and leaves its feature; the cl
     session('c', { settled: true }),
     session('d', { status: 'unknown', reach: 'cloud' }),
     session('e'),
+    session('g', { status: 'done', reach: 'cloud' }),
   ];
   const cards = toCards(sessions);
   assert.deepEqual(
     inSections(cards).map(({ name, cards }) => [name, cards.length]),
     [
       ['cloud', 1],
-      ['ready', 1],
+      ['ready', 2],
       ['later', 2],
       ['settled', 1],
     ],

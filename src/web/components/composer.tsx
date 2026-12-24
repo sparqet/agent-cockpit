@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { rememberSent, sentTo, useDraft } from '../lib/hooks.ts';
-import { CloudLink } from './cloud.tsx';
 import { MicButton, useVoice } from './mic.tsx';
 import { Queue } from './queue.tsx';
 import { t } from '../../shared/texts/index.ts';
@@ -121,9 +120,9 @@ export function Composer(props: Props) {
       }}
     />
   );
-  if (reach === 'cloud' && !session.cloudId) return <CloudLink session={session} attempt={attempt} />;
-
-  if (reach === 'none' || reach === 'terminal') {
+  // The id its messages are sent to comes with its discussion.
+  const unread = reach === 'cloud' && !session.cloudId;
+  if (reach === 'none' || reach === 'terminal' || unread) {
     return (
       <>
         {queued}
@@ -144,8 +143,7 @@ export function Composer(props: Props) {
     );
   }
   const { phase, listening, waiting } = voice;
-  const placeholder =
-    voice.placeholder ?? replies[0] ?? (reach === 'cloud' ? t.cloud.write : t.composer.write);
+  const placeholder = voice.placeholder ?? replies[0] ?? t.composer.write;
   const title = reach === 'desktop' ? t.composer.toDesktop : reach === 'cloud' ? t.cloud.writeWhy : undefined;
   return (
     <>

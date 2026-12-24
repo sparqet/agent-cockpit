@@ -103,8 +103,8 @@ const SECTIONS: { name: keyof typeof t.sections; holds: (card: Card) => boolean 
   { name: 'pinned', holds: ({ session }) => session.pinned },
   { name: 'attention', holds: awaitsUser },
   { name: 'working', holds: ({ status }) => status === 'working' },
-  // Nobody can tell from here whether they are at work.
-  { name: 'cloud', holds: ({ session }) => session.reach === 'cloud' },
+  // Until its discussion is read, nobody can tell whether it is at work.
+  { name: 'cloud', holds: ({ session, status }) => session.reach === 'cloud' && status === 'unknown' },
   { name: 'ready', holds: () => true },
 ];
 const ASIDE = ['later', 'settled'];

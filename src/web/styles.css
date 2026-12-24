@@ -680,6 +680,11 @@ kbd {
   cursor: pointer;
 }
 
+.in-cloud {
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+
 .where,
 .progress span {
   overflow: hidden;

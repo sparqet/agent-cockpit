@@ -3,7 +3,7 @@ import { oneLine } from '../../lib/redact.ts';
 import { asArray, asNumber, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
 import { parseClosing } from './closing.ts';
 import { readStanding } from '../standing.ts';
-import { described } from './tools.ts';
+import { described, WRAP_UPS } from './tools.ts';
 import { userMessage } from './user-message.ts';
 import { isCardRequest } from '../../../shared/requests.ts';
 import { agentSaid, lead, newMission, pushSubAgent, touch, type History } from '../history.ts';
@@ -83,6 +83,7 @@ function toolUse(history: History, id: string, name: string, input: Json): void 
       updatePlan(history, input);
       return;
     case 'mcp__ccd_turn__wrap_up':
+    case 'WrapUp':
       wrapUp(history, input);
       return;
     case 'TodoWrite':
@@ -160,7 +161,7 @@ function assistant(history: History, entry: Json): void {
     if (block?.type !== 'tool_use') continue;
     const input = asObject(block.input) ?? {};
     const name = String(block.name);
-    if (!name.endsWith('__wrap_up')) history.proposed = undefined;
+    if (!WRAP_UPS.has(name)) history.proposed = undefined;
     history.doing = described(name, input) ?? history.doing;
     leadThreads(history, String(block.id), name, input);
     toolUse(history, String(block.id), name, input);

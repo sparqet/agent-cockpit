@@ -40,6 +40,8 @@ export interface Observed {
   leads?: Lead[];
   reach: Reach;
   canOpen?: boolean;
+  /** Id of a cloud session, which its messages are sent to. */
+  cloudId?: string;
   canInterrupt?: boolean;
 }
 

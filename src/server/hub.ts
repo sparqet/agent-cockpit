@@ -151,11 +151,6 @@ export class Hub implements Sink {
     this.#save(key, marks);
   }
 
-  /** Ties a cloud session to the id the user gave for it. */
-  setCloudId(key: string, cloudId: string): void {
-    this.#save(key, { ...(this.#marks.get(key) ?? { pinned: false }), cloudId });
-  }
-
   /** A session that was put off is back. */
   wake(key: string): void {
     this.#save(key, { ...(this.#marks.get(key) ?? { pinned: false }), later: { back: Date.now() } });
@@ -243,7 +238,9 @@ export class Hub implements Sink {
       if (before && JSON.stringify(before) === JSON.stringify(after)) continue;
       this.#sessions.set(key, after);
       sessions.push(after);
-      const needs = NEEDS_USER.has(after.status) && before && before.status !== after.status;
+      // Reading the discussion of a cloud session for the first time tells its state: nothing just happened.
+      const learned = after.reach === 'cloud' && before?.status === 'unknown';
+      const needs = NEEDS_USER.has(after.status) && before && before.status !== after.status && !learned;
       if (needs && !this.#meta.reading && !after.later) this.#onNeed(after);
     }
     this.#dirty.clear();
@@ -265,7 +262,7 @@ export class Hub implements Sink {
     const sent = this.#sent.get(session.key);
     if (!sent) return session;
     const waited = Date.now() - sent.at;
-    const local = session.reach !== 'remote';
+    const local = session.reach !== 'remote' && session.reach !== 'cloud';
     const moved = local ? session.lastAt > sent.lastAt && waited > ANSWERED_AFTER : false;
     const over = session.status === 'working' || session.lastAt > sent.at + CLOCKS || moved;
     if (over || waited > TAKEN_UP_WITHIN) {
@@ -333,7 +330,7 @@ function buildSession(
     queue: marks.queue ?? [],
     later: marks.later?.back === undefined ? marks.later : undefined,
     back: marks.later?.back,
-    cloudId: marks.cloudId,
+    cloudId: observed?.cloudId,
   };
   if (terminal) {
     const claudeReady = isClaude && observed?.live === true;

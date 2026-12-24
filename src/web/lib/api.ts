@@ -37,7 +37,6 @@ export const api = {
   sendQueued: (key: string, id: string): Target =>
     whileLeaving(key, () => call('POST', `${session(key)}/queue/${id}`, {})),
   dropQueued: (key: string, id: string) => call<undefined>('DELETE', `${session(key)}/queue/${id}`),
-  linkCloud: (key: string, address: string) => call<undefined>('PUT', `${session(key)}/cloud`, { address }),
   dictation: (step: 'listen' | 'heard' | 'quiet', key?: string) =>
     call<{ text: string }>('POST', '/dictation', { step, key }),
   act: (key: string, action: 'resume' | 'interrupt' | 'stop' | 'open' | 'share'): Target =>

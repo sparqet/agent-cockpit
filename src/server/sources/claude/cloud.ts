@@ -1,96 +1,37 @@
-import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Session } from '../../../shared/types.ts';
-import { run } from '../../lib/run.ts';
-import { asObject, asString } from '../../lib/values.ts';
+import type { ChatPage, Session } from '../../../shared/types.ts';
+import { Refusal } from '../../lib/errors.ts';
+import { parseLine, readLines } from '../../lib/jsonl.ts';
 import { originOf } from '../../projects.ts';
-import { AgentTerminal } from '../../terminals.ts';
-import { sessionKey, type Sink, type Source } from '../source.ts';
+import { emptyHistory, type History } from '../history.ts';
+import { sessionKey, type Observed, type Sink, type Source } from '../source.ts';
+import { CloudCommand, ownCloudId, type CloudRow, type Place } from './cloud-command.ts';
+import { readChat } from './messages.ts';
+import { isRelevant, reduceClaude } from './reducer.ts';
+import { observeClaude } from './source.ts';
+import { t } from '../../../shared/texts/index.ts';
 
 const AGENT = 'claude';
 const MINUTE = 60_000;
-/** The list is read while someone looks at the wall, no more often than this for each project. */
-const EVERY = 5 * MINUTE;
+/** Everything here happens while someone looks at the wall. The list of a project is read this often at most. */
+const LIST_EVERY = 5 * MINUTE;
+/** How old the copy of a conversation may get: one at work, one that is being read, one just written to. */
+const COPY_EVERY = { working: 2 * MINUTE, read: MINUTE, readAtWork: 20_000, written: 10_000 };
+/** The page asks for a conversation on screen again and again: after this long, nobody reads it any more. */
+const READ_WITHIN = 45_000;
+const ANSWERS_WITHIN = 5 * MINUTE;
+const RETRY = 5 * MINUTE;
+/** A turn that has not ended is at work, unless nothing came for this long: its machine was put away. */
+const SILENT = 30 * MINUTE;
 const LOOK = 5000;
 /** Projects nobody touched for this long are left alone, and only the latest ones are read. */
 const IN_USE = 14 * 24 * 60 * MINUTE;
 const MAX_PROJECTS = 6;
 /** Claude Code may ask whether it trusts a folder, or be slow in a large one: another one is tried then. */
 const MAX_FOLDERS = 3;
-const APPEARS_WITHIN = 8000;
-const LEAVES_WITHIN = 2000;
-/** Wide enough for whole titles. */
-const SCREEN = { columns: 220, rows: 60 };
-const ESCAPE = '\u001b';
-const SEND_WITHIN = 60_000;
-
-const UNITS: Record<string, number> = {
-  s: 1000,
-  m: MINUTE,
-  h: 60 * MINUTE,
-  d: 24 * 60 * MINUTE,
-  w: 7 * 24 * 60 * MINUTE,
-  mo: 30 * 24 * 60 * MINUTE,
-  y: 365 * 24 * 60 * MINUTE,
-};
-
-export interface CloudRow {
-  title: string;
-  /** How long ago something happened there, as precisely as the list says it: « 11m ago » is known to the minute. */
-  age: number;
-  unit: number;
-}
-
-const HEADER = /^(\s*)Updated\s+Origin\s+Session title/;
-
-/**
- * Reads the list that `claude --teleport` shows. Undefined when it is not on screen. The sessions of this computer
- * that are shared through Remote Control are in it too: the wall already has them.
- */
-export function parseCloudList(screen: string): CloudRow[] | undefined {
-  const lines = screen.split('\n');
-  const top = lines.findIndex((line) => HEADER.test(line));
-  const header = lines[top];
-  if (header === undefined) return undefined;
-  const [updated, origin, title] = ['Updated', 'Origin', 'Session title'].map((name) => header.indexOf(name));
-  return lines.slice(top + 1).flatMap((line) => {
-    if (!/^\s*❯?\s*\d+\. /.test(line)) return [];
-    if (/remote control/i.test(line.slice(origin, title))) return [];
-    const [, count = '0', letter = 's'] = /(\d+)\s*(mo|[smhdwy])/.exec(line.slice(updated, origin)) ?? [];
-    const unit = UNITS[letter] ?? MINUTE;
-    const name = line.slice(title).trim();
-    return name ? [{ title: name, age: Number(count) * unit, unit }] : [];
-  });
-}
-
-/** The id of a cloud session, in what Claude's applications copy: the id itself, or the address of the session. */
-export const cloudIdIn = (text: string): string | undefined =>
-  /\b(?:session|cse)_[A-Za-z0-9]{8,}\b/.exec(text)?.[0];
-
-/** Where Claude shows a cloud session, or all of them. */
-export const cloudLink = (id?: string): string => `https://claude.ai/code${id ? `/${id}` : ''}`;
-
-/**
- * Leaves a message to a cloud session, with the command documented for it. It waits there until Claude reads it.
- * Resolves to why it was refused, if it was; `unsure` when nothing says whether it left.
- */
-export async function sendToCloud(id: string, text: string): Promise<{ error?: string; unsure?: boolean }> {
-  const { stdout } = await run('claude', ['-p', '--cloud', id, '--output-format', 'json'], {
-    input: text,
-    timeout: SEND_WITHIN,
-  });
-  const answer = (() => {
-    try {
-      return asObject(JSON.parse(stdout));
-    } catch {
-      return undefined;
-    }
-  })();
-  if (answer?.ok === true) return {};
-  return answer?.ok === false ? { error: asString(answer.error) ?? '' } : { unsure: true };
-}
 
 interface Project {
   origin: string;
@@ -120,9 +61,25 @@ const nameOf = (origin: string) =>
     .slice(-2)
     .join('/');
 
+/** What the cockpit has of a cloud session. */
+interface Known {
+  origin: string;
+  title: string;
+  /** When it last moved, as far as the list tells. */
+  lastAt: number;
+  history?: History;
+  cloudId?: string;
+  copiedAt?: number;
+  failedAt?: number;
+  readAt?: number;
+  writtenAt?: number;
+}
+
 interface Options {
   /** Where the cockpit keeps its own files. */
   folder: string;
+  /** Where Claude Code keeps its own. */
+  claude: string;
   /** The sessions already known, which tell the projects in use. */
   sessions: () => Session[];
   /** Whether someone looks at the wall. */
@@ -135,27 +92,30 @@ interface Options {
 }
 
 /**
- * Claude's cloud sessions. They leave nothing on this computer, and Claude Code documents one way to see them: the
- * list that `claude --teleport` shows for a project. The cockpit opens that list, reads it and leaves with Escape,
- * the only key it ever presses there. It says which sessions exist and when each last moved; neither what they say
- * nor whether they are at work. No model is called.
+ * Claude's cloud sessions. They leave nothing on this computer: Claude Code lists them, and brings a copy of their
+ * conversation when asked. The cockpit keeps the latest copy of each, and has it brought again when the session
+ * moves or is being read. One Claude Code runs at a time, for a few seconds, and no model is called.
  */
 export class CloudSource implements Source {
   readonly agent = AGENT;
   readonly #options: Options;
-  /** The sessions of each project, by key, as the list last showed them. */
-  readonly #known = new Map<string, Map<string, { title: string; lastAt: number }>>();
-  readonly #readAt = new Map<string, number>();
-  /** The folder where the list came for each project. */
+  readonly #command: CloudCommand;
+  readonly #known = new Map<string, Known>();
+  /** The projects as last seen, and when the list of each was asked for. */
+  readonly #projects = new Map<string, Project>();
+  readonly #listedAt = new Map<string, number>();
+  /** The folder where Claude Code answered for each project. */
   readonly #works = new Map<string, string>();
+  /** Conversations someone waits for: they come first. */
+  readonly #awaited = new Map<string, (() => void)[]>();
   #sink?: Sink;
   #timer?: NodeJS.Timeout;
-  #reading = false;
+  #busy = false;
   #stopped = false;
-  #terminal?: AgentTerminal;
 
   constructor(options: Options) {
     this.#options = options;
+    this.#command = new CloudCommand(options);
   }
 
   start(sink: Sink): Promise<void> {
@@ -168,129 +128,203 @@ export class CloudSource implements Source {
   stop(): void {
     this.#stopped = true;
     clearInterval(this.#timer);
-    this.#terminal?.kill();
+    this.#command.stop();
+    this.#answer();
   }
 
-  /** Nothing it reports depends on the language. */
   retell(): void {
-    return undefined;
+    for (const id of this.#known.keys()) this.#tell(id);
   }
 
-  /** Claude documents no way to read the conversation of a cloud session from outside. */
-  messages(): Promise<undefined> {
-    return Promise.resolve(undefined);
+  /** The latest copy. Being asked for means being read: a fresher one follows, now and then. */
+  async messages(id: string, before?: number): Promise<ChatPage | undefined> {
+    const session = this.#known.get(id);
+    if (!session) return undefined;
+    session.readAt = Date.now();
+    if (!session.copiedAt) {
+      session.failedAt = undefined;
+      await new Promise<void>((resolve) => {
+        this.#awaited.set(id, [...(this.#awaited.get(id) ?? []), resolve]);
+        void this.#look();
+      });
+      if (!session.copiedAt) throw new Refusal(t.refused.cloudUnread);
+    }
+    return readChat(this.#pathOf(id), before);
   }
 
-  /** Has the lists read again soon: something was just sent. */
-  refresh(): void {
-    this.#readAt.clear();
+  /** A message just left for a session: its answer is looked for. */
+  written(id: string): void {
+    const session = this.#known.get(id);
+    if (session) session.writtenAt = Date.now();
   }
 
+  /** Does what is due, one thing at a time, until nothing is. */
   async #look(): Promise<void> {
-    if (this.#reading || !this.#options.isWatched()) return;
-    this.#reading = true;
+    if (this.#busy) return;
+    this.#busy = true;
     try {
-      const now = Date.now();
-      for (const project of projectsOf(this.#options.sessions(), now)) {
-        if (this.#stopped) return;
-        if (now - (this.#readAt.get(project.origin) ?? 0) < (this.#options.every ?? EVERY)) continue;
-        this.#readAt.set(project.origin, now);
-        const rows = await this.#read(project);
-        // A list that did not come says nothing: what was known stays.
-        if (rows) this.#report(project.origin, rows);
-      }
+      for (let next = this.#next(); next && !this.#stopped; next = this.#next()) await next();
     } catch (error) {
       console.error('[cockpit] claude cloud:', error instanceof Error ? error.message : error);
     } finally {
-      this.#reading = false;
+      this.#busy = false;
     }
   }
 
-  async #read({ origin, folders }: Project): Promise<CloudRow[] | undefined> {
+  #next(): (() => Promise<void>) | undefined {
+    const [awaited] = this.#awaited.keys();
+    if (awaited !== undefined) return () => this.#fetch(awaited);
+    if (!this.#options.isWatched()) return undefined;
+    const now = Date.now();
+    for (const project of projectsOf(this.#options.sessions(), now)) {
+      this.#projects.set(project.origin, project);
+      const listedAt = this.#listedAt.get(project.origin) ?? 0;
+      if (now - listedAt >= (this.#options.every ?? LIST_EVERY)) return () => this.#list(project);
+    }
+    const due = [...this.#known]
+      .filter(([, session]) => isDue(session, now))
+      .sort(([, a], [, b]) => (b.readAt ?? 0) - (a.readAt ?? 0) || b.lastAt - a.lastAt);
+    const [first] = due;
+    return first && (() => this.#fetch(first[0]));
+  }
+
+  async #list(project: Project): Promise<void> {
+    this.#listedAt.set(project.origin, Date.now());
+    for (const place of this.#places(project)) {
+      const rows = await this.#command.list(place);
+      if (!rows) continue;
+      this.#works.set(project.origin, place.cwd);
+      return this.#report(project.origin, rows);
+    }
+    // A list that did not come says nothing: what was known stays.
+    this.#works.delete(project.origin);
+  }
+
+  #places({ origin, folders }: Project): Place[] {
     const known = this.#works.get(origin);
     const order = known && folders.includes(known) ? [known] : folders.slice(0, MAX_FOLDERS);
-    this.#works.delete(origin);
-    for (const folder of order) {
-      const rows = await this.#listIn(folder, origin);
-      if (!rows) continue;
-      this.#works.set(origin, folder);
-      return rows;
-    }
-    return undefined;
+    return order.map((cwd) => ({ cwd, origin }));
   }
 
-  /**
-   * Claude Code lists the sessions of the project that git names. Git is pointed at an empty copy of ours that only
-   * holds the address of the project: whatever happens in that list, no file or branch of the user can change.
-   */
-  async #listIn(cwd: string, origin: string): Promise<CloudRow[] | undefined> {
-    const mirror = join(this.#options.folder, createHash('sha256').update(origin).digest('hex').slice(0, 16));
-    await mkdir(mirror, { recursive: true, mode: 0o700 });
-    const git = { GIT_DIR: join(mirror, '.git'), GIT_WORK_TREE: mirror };
-    const made = await run('git', ['init', '-q'], { cwd: mirror, env: git });
-    const named = await run('git', ['config', 'remote.origin.url', origin], { cwd: mirror, env: git });
-    if (!made.ok || !named.ok || this.#stopped) return undefined;
-
-    const id = randomUUID();
-    this.#options.onSession(id);
-    const command = ['claude', '--session-id', id, '--teleport'];
-    const nothing = () => undefined;
-    const terminal = new AgentTerminal({ agent: AGENT, command, cwd, env: git }, nothing, nothing);
-    this.#terminal = terminal;
-    terminal.resize(SCREEN.columns, SCREEN.rows);
-    const rows = await this.#listOn(terminal);
-    terminal.write(ESCAPE);
-    await within(LEAVES_WITHIN, () => terminal.exited);
-    terminal.kill();
-    return rows;
-  }
-
-  /** The list, once two looks at the screen agree: it is drawn in several steps. */
-  async #listOn(terminal: AgentTerminal): Promise<CloudRow[] | undefined> {
-    let before = '';
-    let rows: CloudRow[] | undefined;
-    await within(APPEARS_WITHIN, () => {
-      const screen = terminal.screen();
-      rows = parseCloudList(screen);
-      const steady = rows !== undefined && screen === before;
-      before = screen;
-      return steady || terminal.exited;
-    });
-    return rows;
-  }
-
-  #report(origin: string, rows: CloudRow[]): void {
-    const known = this.#known.get(origin);
+  async #report(origin: string, rows: CloudRow[]): Promise<void> {
     const now = Date.now();
-    const seen = new Map<string, { title: string; lastAt: number }>();
+    const seen = new Set<string>();
     for (const { title, age, unit } of rows) {
       const id = `cloud-${createHash('sha256').update(`${origin}\n${title}`).digest('hex').slice(0, 20)}`;
       // Two sessions with one name cannot be told apart: the latest one is shown.
       if (seen.has(id)) continue;
-      const before = known?.get(id)?.lastAt;
+      seen.add(id);
+      const known = this.#known.get(id);
+      const session: Known = known ?? { origin, title, lastAt: 0 };
       const at = now - age;
       // « 2h ago » stays true for an hour: the session did not move each time the list is read.
-      const lastAt = before !== undefined && Math.abs(at - before) < unit * 1.5 ? before : at;
-      seen.set(id, { title, lastAt });
-      this.#sink?.upsert({
-        agent: AGENT,
-        id,
-        title,
-        repo: nameOf(origin),
-        status: 'unknown',
-        live: false,
-        lastAt,
-        reach: 'cloud',
-        canOpen: true,
-      });
+      if (Math.abs(at - session.lastAt) >= unit * 1.5) session.lastAt = at;
+      this.#known.set(id, session);
+      // The copy of an earlier run of the cockpit is there at once.
+      if (!known && existsSync(this.#pathOf(id))) await this.#read(id);
+      this.#tell(id);
     }
-    for (const id of known?.keys() ?? []) if (!seen.has(id)) this.#sink?.remove(sessionKey(AGENT, id));
-    this.#known.set(origin, seen);
+    for (const [id, session] of this.#known) {
+      if (session.origin !== origin || seen.has(id)) continue;
+      this.#known.delete(id);
+      this.#answer(id);
+      this.#sink?.remove(sessionKey(AGENT, id));
+    }
+  }
+
+  async #fetch(id: string): Promise<void> {
+    const session = this.#known.get(id);
+    const project = session && this.#projects.get(session.origin);
+    try {
+      const [place] = project ? this.#places(project) : [];
+      if (!session || !place) return;
+      if (await this.#command.copy(place, session, this.#pathOf(id))) {
+        await this.#read(id);
+        this.#tell(id);
+        this.#sink?.messages(sessionKey(AGENT, id));
+      } else session.failedAt = Date.now();
+    } catch (error) {
+      if (session) session.failedAt = Date.now();
+      throw error;
+    } finally {
+      this.#answer(id);
+    }
+  }
+
+  /** Sums up the copy of a conversation, the way a local one is. */
+  async #read(id: string): Promise<void> {
+    const session = this.#known.get(id);
+    if (!session) return;
+    const path = this.#pathOf(id);
+    const history = emptyHistory(id);
+    await readLines(path, 0, (line) => {
+      const entry = isRelevant(line) ? parseLine(line) : undefined;
+      if (!entry) return;
+      session.cloudId = ownCloudId(entry) ?? session.cloudId;
+      reduceClaude(history, entry);
+    });
+    session.history = history;
+    session.failedAt = undefined;
+    session.copiedAt = (await stat(path)).mtimeMs;
+  }
+
+  #tell(id: string): void {
+    const session = this.#known.get(id);
+    if (session) this.#sink?.upsert(observeCloud(id, session));
+  }
+
+  /** Lets go of who waits for a conversation, or for any: it came, or it will not. */
+  #answer(id?: string): void {
+    for (const key of id === undefined ? [...this.#awaited.keys()] : [id]) {
+      const waiting = this.#awaited.get(key) ?? [];
+      this.#awaited.delete(key);
+      for (const resolve of waiting) resolve();
+    }
+  }
+
+  #pathOf(id: string): string {
+    return join(this.#options.folder, `${id}.jsonl`);
   }
 }
 
-async function within(limit: number, test: () => boolean): Promise<void> {
-  for (const start = Date.now(); Date.now() - start < limit && !test();) {
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
+const isAtWork = ({ history }: Known, now: number) =>
+  history?.turn === 'agent' && !history.prompt && now - history.lastAt < SILENT;
+
+function isDue(session: Known, now: number): boolean {
+  const { copiedAt, failedAt, readAt = 0, writtenAt = 0, lastAt } = session;
+  if (failedAt && now - failedAt < RETRY) return false;
+  if (now - lastAt < IN_USE && (!copiedAt || lastAt > copiedAt)) return true;
+  if (!copiedAt) return false;
+  const age = now - copiedAt;
+  const working = isAtWork(session, now);
+  if (now - writtenAt < ANSWERS_WITHIN && age > COPY_EVERY.written) return true;
+  if (now - readAt < READ_WITHIN && age > (working ? COPY_EVERY.readAtWork : COPY_EVERY.read)) return true;
+  return working && age > COPY_EVERY.working;
+}
+
+function observeCloud(id: string, session: Known): Observed {
+  const { origin, title, history, cloudId } = session;
+  const own = {
+    agent: AGENT,
+    id,
+    title,
+    repo: nameOf(origin),
+    reach: 'cloud',
+    canOpen: true,
+    cloudId,
+  } as const;
+  if (!history) return { ...own, status: 'unknown', live: false, lastAt: session.lastAt };
+  const working = isAtWork(session, Date.now());
+  const status = working ? 'busy' : history.prompt ? 'waiting' : 'idle';
+  const observed = observeClaude(id, { history, live: { id, status } });
+  // The folder and the branch are those the copy was made in, not those of the session.
+  const place = { cwd: undefined, branch: undefined };
+  return {
+    status: 'unknown',
+    ...observed,
+    ...own,
+    ...place,
+    live: working,
+    lastAt: history.lastAt || session.lastAt,
+  };
 }

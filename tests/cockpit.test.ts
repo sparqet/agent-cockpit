@@ -177,26 +177,25 @@ test('a message prepared for a session at work leaves when it has finished, or w
   assert.equal(world.typedInDesktop().text, 'Then the tests');
 });
 
-test('writes to a cloud session once its id is known, and says it cannot be read', async () => {
+test('writes to a cloud session once its discussion told its id', async () => {
   const lastAt = Date.now();
   const seen = { agent: 'claude', id: 'cloud-1', title: 'Audit', status: 'unknown', reach: 'cloud' } as const;
-  hub.upsert({ ...seen, live: true, lastAt, canOpen: true });
+  hub.upsert({ ...seen, live: false, lastAt, canOpen: true });
   const url = '/api/sessions/claude:cloud-1';
   await until(() => hub.session('claude:cloud-1') !== undefined);
   assert.deepEqual((await request('GET', `${url}/messages`)).json(), { items: [] });
   assert.equal((await act('cloud-1', 'send', { text: 'Go on' })).code, 409);
-  assert.equal((await request('PUT', `${url}/cloud`, { address: 'nowhere' })).statusCode, 409);
-  const address = 'https://claude.ai/code/session_01AbCdEfGh';
-  assert.equal((await request('PUT', `${url}/cloud`, { address })).statusCode, 200);
+  hub.upsert({ ...seen, status: 'done', live: false, lastAt, canOpen: true, cloudId: 'session_01AbCdEfGh' });
   await until(() => hub.session('claude:cloud-1')?.cloudId !== undefined);
   assert.deepEqual(await act('cloud-1', 'send', { text: 'Go on' }), { code: 200, key: 'claude:cloud-1' });
   assert.deepEqual(JSON.parse(world.cloud('sent.jsonl')[0] ?? ''), {
     id: 'session_01AbCdEfGh',
     message: 'Go on',
   });
+  await until(() => hub.session('claude:cloud-1')?.status === 'working');
   await act('cloud-1', 'open');
-  assert.ok(world.opened().endsWith(address));
-  // Nobody can tell when it finishes: nothing is prepared for it.
+  assert.ok(world.opened().endsWith('https://claude.ai/code/session_01AbCdEfGh'));
+  // The cloud keeps a message until it is read: nothing is prepared for it here.
   assert.equal((await request('POST', `${url}/queue`, { text: 'Later' })).statusCode, 409);
   hub.remove('claude:cloud-1');
 });

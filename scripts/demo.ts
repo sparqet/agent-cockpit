@@ -271,14 +271,36 @@ running.forEach((session, index) =>
   writeFileSync(join(world.folder('fake/running'), `demo-${index}.json`), JSON.stringify(session)),
 );
 
-writeFileSync(
-  join(world.folder('home/billing/.git'), 'config'),
-  '[remote "origin"]\n\turl = https://example.com/shop/billing.git\n',
-);
+world.checkout('home/billing', 'https://example.com/shop/billing.git');
 world.inCloud(`
        Updated  Origin          Session title
   ❯ 1. 11m ago                  Audit the payment service
 `);
+const RECAP = {
+  recap: 'The audit is done: no serious flaw. A refund sent twice is paid twice, and I have a fix for it.',
+  ask: 'Shall I open a pull request with the fix?',
+  actions: [{ label: 'Open the pull request' }, { label: 'Show me the fix first' }],
+};
+world.cloudTalks([
+  {
+    title: 'Audit the payment service',
+    id: 'session_01DemoPayments',
+    entries: [
+      said(20, 'Audit the payment service. Look for ways to pay or refund twice.'),
+      answered(
+        24,
+        [tool('c1', 'Bash', { command: 'npm test', description: 'Run the payment tests' })],
+        'tool_use',
+      ),
+      answered(48, [tool('c2', 'WrapUp', RECAP)], 'tool_use'),
+      answered(49, [
+        text(
+          '**No serious flaw.** I read the 14 payment routes and replayed every one of them twice.\n\nOne thing to fix: a refund sent twice within a second is paid twice, because the check comes after the transfer. Moving it before is enough, and a test now shows the problem.',
+        ),
+      ]),
+    ],
+  },
+]);
 
 store.close();
 const { startCockpit } = await import('../src/server/main.ts');

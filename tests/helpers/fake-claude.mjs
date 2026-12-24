@@ -37,18 +37,75 @@ if (args[0] === 'auth') {
     ),
   );
 } else if (args.includes('--teleport')) {
-  // The list of the cloud sessions of the project git names. It leaves with Escape; any other key is noted.
+  // The list of the cloud sessions of the project git names, or one of them. Every key is noted.
   const { stdout } = spawnSync('git', ['config', 'remote.origin.url'], { encoding: 'utf8' });
+  const asked = option('--teleport');
   appendFileSync(
     join(home, 'cloud-lists.jsonl'),
-    `${JSON.stringify({ cwd: process.cwd(), origin: stdout.trim() })}\n`,
+    `${JSON.stringify({ cwd: process.cwd(), origin: stdout.trim(), asked })}\n`,
   );
-  const list = join(home, 'cloud.txt');
-  console.log(existsSync(list) ? readFileSync(list, 'utf8') : 'No cloud sessions');
+  const read = (name) => (existsSync(join(home, name)) ? readFileSync(join(home, name), 'utf8') : undefined);
+  const list = (read('cloud.txt') ?? 'No cloud sessions').split('\n');
+  const rows = list.flatMap((line, index) => (/^\s*❯?\s*\d+\. /.test(line) ? [index] : []));
+  const talks = JSON.parse(read('cloud-talks.json') ?? '[]');
+  let cursor = 0;
+  let talk;
+  let typed = '';
+  const draw = (text) => console.log(`\u001b[2J\u001b[H${text}`);
+  const load = (found) => {
+    if (!found) process.exit(1);
+    // The real one puts the folder it runs in on the branch of the session, wherever git is pointed at.
+    const { GIT_DIR, GIT_WORK_TREE, ...env } = process.env;
+    if (GIT_DIR && GIT_WORK_TREE) spawnSync('git', ['checkout', '-q', '-b', 'theirs'], { env });
+    talk = found;
+    draw('Session resumed\n\n❯ ');
+  };
+  const drawList = () =>
+    draw(
+      list
+        .map((line, index) => (rows.includes(index) ? line.replace('❯', ' ') : line))
+        .map((line, index) => (index === rows[cursor] ? line.replace(/ (\s*\d+\. )/, '❯$1') : line))
+        .join('\n'),
+    );
+  // Like the real one, it writes the conversation down once a command is run in it, and adds lines of its own.
+  const exportTo = (path) => {
+    const now = new Date().toISOString();
+    const added = {
+      type: 'user',
+      uuid: 'x1',
+      timestamp: now,
+      message: { role: 'user', content: `<local-command-stdout>Exported to ${path}</local-command-stdout>` },
+    };
+    const url = `https://claude.ai/code/${talk.id}`;
+    const note = {
+      parentUuid: null,
+      type: 'attachment',
+      timestamp: now,
+      attachment: { type: 'remote_session_change', url },
+    };
+    const project = join(home, '..', 'claude', 'projects', 'copied');
+    mkdirSync(project, { recursive: true });
+    const file = join(project, `${option('--session-id')}.jsonl`);
+    const lines = [...talk.entries, note, added].map((entry) => `${JSON.stringify(entry)}\n`);
+    // It comes in several steps, the export last.
+    writeFileSync(path, 'exported');
+    writeFileSync(file, '{"type":"mode"}\n');
+    setTimeout(() => appendFileSync(file, lines.join('')), 400);
+  };
+  if (asked) load(talks.find(({ id }) => id === asked));
+  else drawList();
   process.stdin.setRawMode?.(true);
   process.stdin.on('data', (data) => {
-    if (data.toString() === '\u001b') process.exit(0);
-    appendFileSync(join(home, 'cloud-keys.txt'), data);
+    const keys = data.toString();
+    if (keys === '\u001b') process.exit(0);
+    appendFileSync(join(home, 'cloud-keys.txt'), `${JSON.stringify(keys)}\n`);
+    if (talk && keys === '\r') exportTo(typed.replace('/export ', ''));
+    else if (talk) typed += keys;
+    else if (keys === '\r') load(talks.find(({ title }) => list[rows[cursor]].endsWith(title)));
+    else if (keys === '\u001b[B') {
+      cursor = (cursor + 1) % rows.length;
+      drawList();
+    }
   });
 } else {
   const sessionId = option('--session-id') ?? option('--resume');
