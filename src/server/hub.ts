@@ -113,6 +113,11 @@ export class Hub implements Sink {
     this.#save(key, { ...(this.#marks.get(key) ?? { pinned: false }), feature });
   }
 
+  /** Names a session here; without a name, it shows the one its application gives it. */
+  setTitle(key: string, title?: string): void {
+    this.#save(key, { ...(this.#marks.get(key) ?? { pinned: false }), title });
+  }
+
   renameFeature(from: string, to: string): void {
     for (const [key, marks] of this.#marks)
       if (marks.feature === from) this.#save(key, { ...marks, feature: to });
@@ -198,7 +203,7 @@ function buildSession(
     key,
     agent,
     id: observed?.id ?? key.slice(agent.length + 1),
-    title: observed?.title ?? observed?.mission ?? 'Nouvelle session',
+    title: marks.title ?? observed?.title ?? observed?.mission ?? 'Nouvelle session',
     mission: observed?.mission,
     topic: observed?.topic,
     request: observed?.request,

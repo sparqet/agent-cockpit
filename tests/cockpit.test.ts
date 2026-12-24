@@ -194,6 +194,22 @@ test('a hidden window comes back when something new happens', async () => {
   assert.equal(session(`claude:${FREE}`).headline, 'News');
 });
 
+test('renames a session where it lives, or here when that cannot be done', async () => {
+  const rename = async (id: string, title: string) => {
+    const url = `/api/sessions/claude:${id}/title`;
+    const headers = { host: 'localhost:4400', cookie };
+    return (await app.inject({ method: 'PUT', url, payload: { title }, headers })).statusCode;
+  };
+  world.desktopAnswers('sent');
+  assert.equal(await rename(DESKTOP, '  Wallets\nfor  clients '), 200);
+  // Claude's own command: its applications then show the same name.
+  assert.equal(world.typedInDesktop().text, '/rename Wallets for clients');
+  assert.equal(store.marks().get(`claude:${DESKTOP}`)?.title, undefined);
+  assert.equal(await rename(HELD, 'Held elsewhere'), 200);
+  await until(() => session(`claude:${HELD}`).title === 'Held elsewhere');
+  assert.equal(await rename(HELD, ' / '), 409);
+});
+
 test('features are made, joined, renamed and gone with their last session', async () => {
   const names = () => hub.meta.features.map(({ name, color }) => `${name} ${color}`);
   const put = async (id: string, name: string | null) => {

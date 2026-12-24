@@ -30,6 +30,8 @@ function featureName(text: string): string {
 const isSameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;
 
 /** Everything the user can ask for from the interface. */
+const MAX_TITLE = 80;
+
 export class Actions {
   readonly #config: ConfigFile;
   readonly #paths: Paths;
@@ -121,6 +123,31 @@ export class Actions {
       return key;
     }
     return (await this.#continue(session, message)).key;
+  }
+
+  /**
+   * Names a session. Claude's own command renames it where it lives, so that Claude's applications show the
+   * same name; it runs on the user's computer and calls no model. Other sessions are named here only.
+   */
+  async rename(key: string, name: string): Promise<void> {
+    const session = this.#session(key);
+    const title = name
+      .replace(/\s+/g, ' ')
+      .trim()
+      // A name that starts like a command would be run as one.
+      .replace(/^[/\s]+/, '')
+      .slice(0, MAX_TITLE);
+    if (!title) throw new Refusal('Donne un nom à la session.');
+    const appId = session.agent === 'claude' ? this.#claude.desktopId(session.id) : undefined;
+    if (session.reach === 'desktop' && appId) {
+      await typeInDesktop({ appId, title: session.title }, `/rename ${title}`);
+    } else if (session.agent === 'claude' && session.reach === 'direct') {
+      (await this.#readyTerminal(session)).send(`/rename ${title}`);
+    } else {
+      this.#hub.setTitle(key, title);
+      return;
+    }
+    this.#hub.setTitle(key, undefined);
   }
 
   /** Starts or ends dictation with the agent's own voice recognition. */

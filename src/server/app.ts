@@ -17,6 +17,7 @@ const MAX_MESSAGE = 200_000;
 const Key = z.object({ key: z.string() });
 const Message = z.object({ text: z.string().max(MAX_MESSAGE) });
 const Marks = z.object({ pinned: z.boolean().optional(), settled: z.boolean().optional() });
+const Title = z.object({ title: z.string().max(200) });
 const FeatureChoice = z.object({ name: z.string().max(200).nullable() });
 const Renaming = z.object({ from: z.string(), to: z.string().max(200) });
 const Start = z.object({ agent: z.string(), cwd: z.string(), prompt: z.string().max(MAX_MESSAGE) });
@@ -81,6 +82,11 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.put('/api/sessions/:key/feature', (request) => {
     actions.setFeature(Key.parse(request.params).key, FeatureChoice.parse(request.body).name);
+    return { ok: true };
+  });
+
+  app.put('/api/sessions/:key/title', async (request) => {
+    await actions.rename(Key.parse(request.params).key, Title.parse(request.body).title);
     return { ok: true };
   });
 

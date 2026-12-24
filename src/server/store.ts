@@ -9,7 +9,7 @@ const SCHEMA = `
     path TEXT PRIMARY KEY, agent TEXT NOT NULL, offset INTEGER NOT NULL, state TEXT NOT NULL
   ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS marks (
-    key TEXT PRIMARY KEY, pinned INTEGER NOT NULL, hidden_at INTEGER, feature TEXT
+    key TEXT PRIMARY KEY, pinned INTEGER NOT NULL, hidden_at INTEGER, feature TEXT, title TEXT
   ) WITHOUT ROWID;
 `;
 
@@ -23,6 +23,8 @@ export interface Marks {
   settledAt?: number;
   /** Feature the user put it under. */
   feature?: string;
+  /** Name the user gave it here, when its own application cannot be told. */
+  title?: string;
 }
 
 /** What the cockpit remembers between two runs. The agents' own files are never written. */
@@ -34,8 +36,9 @@ export class Store {
     this.#db.exec(SCHEMA);
     // Added after the first version: a table made before lacks it.
     const columns = this.#db.prepare('PRAGMA table_info(marks)').all();
-    if (!columns.some(({ name }) => name === 'feature')) {
-      this.#db.exec('ALTER TABLE marks ADD COLUMN feature TEXT');
+    for (const added of ['feature', 'title']) {
+      if (!columns.some(({ name }) => name === added))
+        this.#db.exec(`ALTER TABLE marks ADD COLUMN ${added} TEXT`);
     }
     const version = this.#db.prepare('PRAGMA user_version').get()?.user_version;
     if (version !== HISTORY_VERSION) {
@@ -69,7 +72,7 @@ export class Store {
   }
 
   marks(): Map<string, Marks> {
-    const rows = this.#db.prepare('SELECT key, pinned, hidden_at, feature FROM marks').all();
+    const rows = this.#db.prepare('SELECT key, pinned, hidden_at, feature, title FROM marks').all();
     return new Map(
       rows.map((row) => [
         String(row.key),
@@ -77,6 +80,7 @@ export class Store {
           pinned: row.pinned === 1,
           settledAt: row.hidden_at === null ? undefined : Number(row.hidden_at),
           feature: row.feature === null ? undefined : String(row.feature),
+          title: row.title === null ? undefined : String(row.title),
         },
       ]),
     );
@@ -84,7 +88,7 @@ export class Store {
 
   saveMarks(key: string, marks: Marks): void {
     this.#db
-      .prepare('INSERT OR REPLACE INTO marks (key, pinned, hidden_at, feature) VALUES (?, ?, ?, ?)')
-      .run(key, Number(marks.pinned), marks.settledAt ?? null, marks.feature ?? null);
+      .prepare('INSERT OR REPLACE INTO marks (key, pinned, hidden_at, feature, title) VALUES (?, ?, ?, ?, ?)')
+      .run(key, Number(marks.pinned), marks.settledAt ?? null, marks.feature ?? null, marks.title ?? null);
   }
 }

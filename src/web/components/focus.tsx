@@ -5,6 +5,7 @@ import {
   GitBranch,
   GitPullRequest,
   Minimize2,
+  Pencil,
   Power,
   Undo2,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import { CardView, useCardRequest } from './card.tsx';
 import { Composer } from './composer.tsx';
 import { Conversation, type Outgoing } from './conversation.tsx';
 import { TaskList } from './progress.tsx';
+import { SessionTitle } from './session-title.tsx';
 import { StatusIcon } from './status.tsx';
 import { Threads } from './threads.tsx';
 import { Terminal } from './terminal.tsx';
@@ -95,6 +97,7 @@ export function Focus(props: Props) {
   const view = !terminal ? 'conversation' : !hasHistory ? 'terminal' : (choice ?? preferred);
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const [leaving, setLeaving] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const request = useCardRequest(session, withCard, attempt);
 
@@ -150,7 +153,18 @@ export function Focus(props: Props) {
         <header>
           <AgentLogo id={session.agent} name={agentName} size={20} />
           <StatusIcon status={session.status} />
-          <h1 title={session.title}>{session.title}</h1>
+          <SessionTitle
+            session={session}
+            as="h1"
+            renaming={renaming}
+            onDone={() => setRenaming(false)}
+            attempt={attempt}
+          />
+          {!renaming && (
+            <button className="icon" title="Renommer" onClick={() => setRenaming(true)}>
+              <Pencil size={14} />
+            </button>
+          )}
           {terminal && hasHistory && (
             <nav className="switch">
               {(['conversation', 'terminal'] as const).map((name) => (

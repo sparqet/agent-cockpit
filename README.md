@@ -25,6 +25,8 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
 - **One frame per feature.** Drag a window by its title into a feature, or onto **Nouvelle feature** to make one.
   Its sessions stay side by side under a large name. Click the name to change it. A feature goes away with its
   last session.
+- **Names you choose.** The pencil renames a session. A Claude session is renamed with Claude's own command, so
+  Claude Desktop shows the new name too; it calls no model. Other agents' sessions are renamed in the cockpit.
 - **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.
 - **Your voice.** The microphone uses Claude Code's own dictation.
 - **Enlarge.** Click a window: it grows from its place, with its card on top, then the whole conversation, or

@@ -1,11 +1,12 @@
-import { Check, FolderPlus, Maximize2, Pin, RefreshCw, Undo2 } from 'lucide-react';
-import { memo, useEffect, useRef } from 'react';
+import { Check, FolderPlus, Maximize2, Pencil, Pin, RefreshCw, Undo2 } from 'lucide-react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { sameCard, type Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, useCardRequest } from './card.tsx';
 import { Composer } from './composer.tsx';
+import { SessionTitle } from './session-title.tsx';
 import { StatusIcon } from './status.tsx';
 import { Threads } from './threads.tsx';
 
@@ -36,6 +37,7 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
   const pr = session.pullRequests.at(-1);
   const box = useRef<HTMLElement>(null);
   const request = useCardRequest(session, withCard, attempt);
+  const [renaming, setRenaming] = useState(false);
   const expand = () => onExpand(session.key, box.current?.getBoundingClientRect());
   // Agents without a readable history show their screen.
   const screen = session.headline ? undefined : session.terminal?.screen;
@@ -45,7 +47,7 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
   return (
     <article ref={box} data-key={session.key} className={`tile is-${status} ${fresh ? 'is-fresh' : ''}`}>
       <header
-        draggable
+        draggable={!renaming}
         onDragStart={(event) => {
           event.dataTransfer.setData('text/plain', session.key);
           event.dataTransfer.effectAllowed = 'move';
@@ -55,7 +57,13 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
         onDragEnd={() => onDrag(undefined)}
       >
         <AgentLogo id={session.agent} name={nameOf(session.agent)} />
-        <h2 title={session.title}>{session.title}</h2>
+        <SessionTitle
+          session={session}
+          as="h2"
+          renaming={renaming}
+          onDone={() => setRenaming(false)}
+          attempt={attempt}
+        />
         <div className="tile-tools">
           {request.can && session.topic && (
             <button
@@ -66,6 +74,9 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
               <RefreshCw size={13} />
             </button>
           )}
+          <button className="icon" title="Renommer" onClick={() => setRenaming(true)}>
+            <Pencil size={13} />
+          </button>
           <button className="icon" title="Ranger dans une feature" onClick={() => onFile(session)}>
             <FolderPlus size={13} />
           </button>
