@@ -1,4 +1,4 @@
-import { Plus, Search, Settings } from 'lucide-react';
+import { ListChecks, Plus, Search, Settings } from 'lucide-react';
 import type { RefObject } from 'react';
 import type { PlanUsage } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -27,6 +27,9 @@ interface Props {
   dark: boolean;
   onTheme: () => void;
   onNew: () => void;
+  /** How many sessions await the user, and the way to go through them. */
+  awaiting: number;
+  onReview: () => void;
 }
 
 function Meter({ label, value }: { label: string; value?: number }) {
@@ -43,9 +46,19 @@ function Meter({ label, value }: { label: string; value?: number }) {
 }
 
 export function TopBar(props: Props) {
-  const { usage, notifications, dark } = props;
+  const { usage, notifications, dark, awaiting } = props;
   return (
     <header className="top">
+      <button
+        className={`review ${awaiting > 0 ? 'primary' : 'soft'}`}
+        title="Passe une à une les sessions qui t’attendent, avec leur fiche"
+        disabled={awaiting === 0}
+        onClick={props.onReview}
+      >
+        <ListChecks size={15} />
+        {awaiting > 0 ? 'Faire le point' : 'Rien ne t’attend'}
+        {awaiting > 0 && <b>{awaiting}</b>}
+      </button>
       <nav className="agents" aria-label="Agents à afficher">
         {props.agents.map(({ id, name, count }) => (
           <button
@@ -104,7 +117,7 @@ export function TopBar(props: Props) {
           Réponses proposées par Claude Desktop
         </label>
       </Menu>
-      <button className="primary" title="Nouvel agent (N)" onClick={props.onNew}>
+      <button className="soft" title="Nouvel agent (N)" onClick={props.onNew}>
         <Plus size={15} /> Nouvel agent
       </button>
     </header>

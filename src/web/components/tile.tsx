@@ -1,12 +1,11 @@
-import { Check, FolderPlus, Hand, Hourglass, Maximize2, Pin, Undo2 } from 'lucide-react';
+import { Check, FolderPlus, Maximize2, Pin, RefreshCw, Undo2 } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { sameCard, type Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
-import { Choices } from './choices.tsx';
+import { CardView, useCardRequest } from './card.tsx';
 import { Composer } from './composer.tsx';
-import { Progress } from './progress.tsx';
 import { StatusIcon } from './status.tsx';
 import { Threads } from './threads.tsx';
 
@@ -23,67 +22,28 @@ interface Props {
   /** Whether Claude has been asked to write the card of each session. */
   withCard: boolean;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
-  onExpand: (key: string) => void;
+  /** Enlarges a window; given where it is, it grows from there. */
+  onExpand: (key: string, from?: DOMRect) => void;
   /** Asks which feature this session belongs to. */
   onFile: (session: Session) => void;
   /** Tells that this window is being dragged, then that it no longer is. */
   onDrag: (session?: Session) => void;
 }
 
-/** A card to read without knowing anything of the work: its subject, where it stands, what is expected. */
-function Gist({ session }: { session: Session }) {
-  const { status, terminal, title, mission, topic, headline, waiting, doing, tasks, ask } = session;
-  if (terminal?.screen && !headline) {
-    const lines = terminal.screen.filter((line) => line.trim() !== '').slice(-SCREEN_LINES);
-    return <pre className="screen">{lines.join('\n') || 'Démarrage…'}</pre>;
-  }
-  const state = headline === ask ? undefined : headline;
-  const request = session.request ?? mission;
-  // A declared step says more than the action under way.
-  const elsewhere = waiting ?? (tasks.length === 0 ? doing : undefined);
-  return (
-    <>
-      {topic ? (
-        <p className="topic">{topic}</p>
-      ) : (
-        request &&
-        request !== title && (
-          <p className="topic">
-            <b>Ta demande :</b> {request}
-          </p>
-        )
-      )}
-      {(state || !ask) && (
-        <p className="gist">
-          {state ?? (status === 'working' ? 'Au travail' : 'Clique pour lire la conversation')}
-        </p>
-      )}
-      {elsewhere && elsewhere !== ask && (
-        <p className="waiting">
-          <Hourglass size={13} /> <span>{elsewhere}</span>
-        </p>
-      )}
-      {ask && (
-        <p className="ask">
-          <Hand size={14} /> <span>{ask}</span>
-        </p>
-      )}
-      <Progress tasks={tasks} />
-    </>
-  );
-}
-
 /** One small window: who works, on what, how far it got, and a way to answer. */
 function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFile, onDrag }: Props) {
   const { session, threads, status } = card;
   const pr = session.pullRequests.at(-1);
-  const expand = () => onExpand(session.key);
   const box = useRef<HTMLElement>(null);
+  const request = useCardRequest(session, withCard, attempt);
+  const expand = () => onExpand(session.key, box.current?.getBoundingClientRect());
+  // Agents without a readable history show their screen.
+  const screen = session.headline ? undefined : session.terminal?.screen;
   useEffect(() => {
     if (fresh) box.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [fresh]);
   return (
-    <article ref={box} className={`tile is-${status} ${fresh ? 'is-fresh' : ''}`}>
+    <article ref={box} data-key={session.key} className={`tile is-${status} ${fresh ? 'is-fresh' : ''}`}>
       <header
         draggable
         onDragStart={(event) => {
@@ -97,6 +57,15 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
         <AgentLogo id={session.agent} name={nameOf(session.agent)} />
         <h2 title={session.title}>{session.title}</h2>
         <div className="tile-tools">
+          {request.can && session.topic && (
+            <button
+              className="icon"
+              title="Demander une fiche à jour. Compte comme un message."
+              onClick={request.ask}
+            >
+              <RefreshCw size={13} />
+            </button>
+          )}
           <button className="icon" title="Ranger dans une feature" onClick={() => onFile(session)}>
             <FolderPlus size={13} />
           </button>
@@ -125,11 +94,19 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
           {session.project} · {when}
           {pr && ` · PR n° ${pr.number}`}
         </p>
-        <Gist session={session} />
+        {screen ? (
+          <pre className="screen">
+            {screen
+              .filter((line) => line.trim() !== '')
+              .slice(-SCREEN_LINES)
+              .join('\n') || 'Démarrage…'}
+          </pre>
+        ) : (
+          <CardView session={session} request={request} attempt={attempt} />
+        )}
       </div>
       <Threads threads={threads.slice(0, MAX_THREADS)} nameOf={nameOf} onOpen={onExpand} />
-      <Choices session={session} withCard={withCard} attempt={attempt} />
-      <Composer session={session} attempt={attempt} onExpand={expand} />
+      <Composer session={session} attempt={attempt} onExpand={expand} bubble />
     </article>
   );
 }

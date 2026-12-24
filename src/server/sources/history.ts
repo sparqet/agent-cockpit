@@ -35,6 +35,8 @@ export interface History {
   prompt?: { id: string; text: string };
   /** Last thing the agent said, in one sentence. */
   said?: string;
+  /** Whether the request under way is the cockpit's, for a card. */
+  briefing?: boolean;
   /** Its last card, for the request under way. */
   standing?: Standing;
   /** Subject of the whole work, which stays from one request to the next. */

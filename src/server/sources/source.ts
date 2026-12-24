@@ -17,6 +17,8 @@ export interface Observed {
   mission?: string;
   topic?: string;
   request?: string;
+  briefing?: boolean;
+  carded?: boolean;
   cwd?: string;
   /** owner/name, when the source knows the repository without a local folder. */
   repo?: string;

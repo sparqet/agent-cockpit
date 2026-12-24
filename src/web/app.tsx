@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '../shared/types.ts';
 import { toggled } from './components/checklist.tsx';
+import { CardsBanner } from './components/cards-banner.tsx';
 import { DropBar } from './components/drop-bar.tsx';
 import { FeatureBox } from './components/feature-box.tsx';
 import { FeaturePicker } from './components/feature-picker.tsx';
@@ -12,11 +13,23 @@ import { TopBar } from './components/top-bar.tsx';
 import { api } from './lib/api.ts';
 import { useCockpit } from './lib/cockpit.ts';
 import { useLasting, useNow, useStored } from './lib/hooks.ts';
-import { ago, inFeatures, inSections, isCurrent, matches, toCards, type Card } from './lib/wall.ts';
+import {
+  ago,
+  awaitsUser,
+  inFeatures,
+  inSections,
+  isCurrent,
+  matches,
+  toCards,
+  type Card,
+} from './lib/wall.ts';
 
 const ERROR_SHOWN = 7000;
 const OFFLINE_AFTER = 2000;
 const FRESH_SHOWN = 2500;
+const NOTICE_SHOWN = 5000;
+/** How long the offer to ask for the missing cards stays away once put off. */
+const LATER = 12 * 60 * 60_000;
 const isTyping = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input, textarea, select, .agent-terminal') !== null;
 
@@ -50,6 +63,12 @@ export function App() {
   const [dragged, setDragged] = useState<Session>();
   const [error, setError] = useState<string>();
   const [fresh, setFresh] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  /** Where the enlarged window comes from, when it comes from the wall. */
+  const [origin, setOrigin] = useState<DOMRect>();
+  /** Taking stock: the sessions that await the user, one after the other. Holds the ones already seen. */
+  const [seen, setSeen] = useState<string[]>();
+  const [cardsLater, setCardsLater] = useStored('cards-later', 0);
   const searchBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -61,6 +80,12 @@ export function App() {
     const timer = setTimeout(() => setFresh(undefined), FRESH_SHOWN);
     return () => clearTimeout(timer);
   }, [fresh]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(undefined), NOTICE_SHOWN);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     if (!error) return;
@@ -93,7 +118,15 @@ export function App() {
       return false;
     }
   }, []);
-  const close = useCallback(() => setFocused(undefined), []);
+  const close = useCallback(() => {
+    setFocused(undefined);
+    setSeen(undefined);
+  }, []);
+  const expand = useCallback((key: string, from?: DOMRect) => {
+    setOrigin(from);
+    setSeen(undefined);
+    setFocused(key);
+  }, []);
   const stopFiling = useCallback(() => setFiling(undefined), []);
   const stopCreating = useCallback(() => setCreating(false), []);
 
@@ -114,6 +147,38 @@ export function App() {
       (search === '' || matches(session, search)),
   );
   const { groups, others } = inFeatures(toCards(shown), state?.features ?? []);
+  const sections = inSections(others);
+  // In the order of the wall, so that the next one is the one the eye expects.
+  const awaiting = [...groups, ...sections.filter(({ name }) => name !== 'settled')]
+    .flatMap(({ cards }) => cards)
+    .filter(awaitsUser)
+    .map(({ session }) => session.key);
+  const awaited = awaiting.length;
+  useEffect(() => {
+    document.title = awaited > 0 ? `(${awaited}) Agent Cockpit` : 'Agent Cockpit';
+  }, [awaited]);
+  const left = awaiting.filter((key) => key !== focused && !seen?.includes(key));
+  /** Shows the next session that awaits the user; after the last one, goes back to the wall. */
+  const next = () => {
+    const [target] = left;
+    setOrigin(undefined);
+    setSeen(focused ? [...(seen ?? []), focused] : []);
+    setFocused(target);
+    if (target) return;
+    setSeen(undefined);
+    if (seen) setNotice('Tu as fait le tour des sessions qui t’attendaient.');
+  };
+  const withCard = state?.standing ?? false;
+  const cardless = shown.filter(
+    ({ agent, topic, settled, status, reach, choices }) =>
+      withCard &&
+      agent === 'claude' &&
+      !topic &&
+      !settled &&
+      (status === 'done' || status === 'idle') &&
+      (reach === 'desktop' || reach === 'direct') &&
+      choices.length === 0,
+  );
   const file = (key: string, feature: string | null) => {
     setFiling(undefined);
     void attempt(() => api.setFeature(key, feature));
@@ -125,9 +190,9 @@ export function App() {
       nameOf={nameOf}
       when={ago(card.session.lastAt, now)}
       fresh={card.session.key === fresh}
-      withCard={state?.standing ?? false}
+      withCard={withCard}
       attempt={attempt}
-      onExpand={setFocused}
+      onExpand={expand}
       onFile={setFiling}
       onDrag={setDragged}
     />
@@ -161,6 +226,8 @@ export function App() {
         dark={dark}
         onTheme={() => setDark(!dark)}
         onNew={() => setCreating(true)}
+        awaiting={awaited}
+        onReview={next}
       />
       {claude?.installed && !claude.signedIn && (
         <div className="banner">
@@ -210,6 +277,9 @@ export function App() {
           </button>
         </div>
       )}
+      {cardless.length > 1 && now - cardsLater > LATER && (
+        <CardsBanner sessions={cardless} attempt={attempt} onLater={() => setCardsLater(now)} />
+      )}
       {offline && (
         <div className="banner">
           <span>Le cockpit ne répond pas. Relance-le dans son terminal :</span>
@@ -238,7 +308,7 @@ export function App() {
           ))}
         </div>
       )}
-      {inSections(others).map(({ name, title, cards }) => (
+      {sections.map(({ name, title, cards }) => (
         <section key={name} className={`section is-${name}`}>
           <button
             className="section-title"
@@ -263,7 +333,12 @@ export function App() {
           session={focusedSession}
           threads={sessions.filter(({ key }) => focusedSession.leads.some((lead) => lead.key === key))}
           nameOf={nameOf}
-          onOpen={setFocused}
+          withCard={withCard}
+          origin={origin}
+          review={seen && { rank: seen.length + 1, total: seen.length + left.length + 1 }}
+          others={left.length}
+          onNext={next}
+          onOpen={expand}
           attempt={attempt}
           onClose={close}
         />
@@ -281,6 +356,11 @@ export function App() {
       )}
       {creating && state && (
         <NewAgent agents={state.agents} sessions={sessions} attempt={attempt} onClose={stopCreating} />
+      )}
+      {notice && !error && (
+        <div className="toast is-good" role="status">
+          {notice}
+        </div>
       )}
       {error && (
         <div className="toast" role="alert">

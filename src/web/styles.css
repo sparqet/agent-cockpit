@@ -516,57 +516,73 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-.topic,
-.gist,
-.waiting span,
-.ask span {
-  display: -webkit-box;
-  font-size: 13px;
+/* The card: what the agent wrote for its window, with its own marks. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.line {
+  display: flex;
+  gap: 8px;
+  font-size: 13.5px;
   line-height: 1.5;
-  overflow: hidden;
   overflow-wrap: anywhere;
+}
+
+.line .mark {
+  flex: none;
+  width: 18px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.line > span:last-child {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 6;
+  -webkit-line-clamp: 5;
 }
 
-.topic {
-  margin-top: 6px;
+.card.is-full .line > span:last-child {
+  display: block;
+}
+
+.line.is-quiet {
   color: var(--soft);
-  -webkit-line-clamp: 3;
 }
 
-.topic b {
+.line.is-quiet > span:last-child {
+  -webkit-line-clamp: 2;
+}
+
+.line.is-quiet b {
   color: var(--faint);
   font-weight: 500;
 }
 
-.gist {
-  margin-top: 8px;
-  font-size: 13.5px;
-  font-weight: 500;
-  -webkit-line-clamp: 8;
-}
-
-.waiting,
-.ask {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-  color: var(--soft);
-}
-
-.ask {
-  margin-inline: -4px;
-  padding: 7px 9px;
-  border-radius: 8px;
+.todo {
+  margin-inline: -6px;
+  padding: 8px 6px;
+  border-radius: 9px;
   background: color-mix(in srgb, var(--attention) 13%, transparent);
-  color: color-mix(in srgb, var(--attention) 75%, var(--text));
 }
 
-.waiting svg,
-.ask svg {
-  flex: none;
-  margin-top: 3px;
+.todo .line {
+  color: color-mix(in srgb, var(--attention) 70%, var(--text));
+}
+
+.ask-card {
+  align-self: flex-start;
+  gap: 6px;
+  height: 26px;
+  margin-left: 26px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
 .screen {
@@ -745,8 +761,7 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  flex: none;
-  padding: 0 14px 11px;
+  padding: 8px 0 0 26px;
 }
 
 .answers .soft {
@@ -761,7 +776,7 @@ kbd {
   text-overflow: ellipsis;
 }
 
-.answers.is-asked .soft:first-child {
+.answers .soft:first-child {
   border-color: var(--attention);
 }
 
@@ -769,18 +784,9 @@ kbd {
   opacity: 0.5;
 }
 
-.focus .answers {
-  padding: 0 0 10px;
-}
-
 .focus .answers .soft {
   height: 32px;
   font-size: 13px;
-}
-
-.question {
-  margin-bottom: 8px;
-  color: var(--attention);
 }
 
 /* Composer */
@@ -1300,5 +1306,116 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
+  }
+}
+
+/* Taking stock */
+
+.review b {
+  margin-left: 2px;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--attention);
+  color: #1b1300;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.review:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.review-rank {
+  color: var(--attention);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.focus-card {
+  flex: none;
+  max-height: 42%;
+  border-bottom: 1px solid var(--line);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.focus-card .column {
+  padding-block: 14px;
+}
+
+.focus-card .card {
+  margin-top: 0;
+}
+
+.focus-card .line {
+  font-size: 14px;
+}
+
+.focus-card .hint {
+  margin: 8px 0 0 26px;
+}
+
+/* Movement: a window grows from its place, a message leaves its box. */
+
+.focus {
+  transform-origin: top left;
+}
+
+.backdrop.is-leaving {
+  background: transparent;
+  transition: background 0.19s;
+}
+
+.composer {
+  position: relative;
+}
+
+.composer.has-reply textarea::placeholder {
+  font-style: italic;
+}
+
+.sent {
+  position: absolute;
+  right: 10px;
+  bottom: calc(100% + 8px);
+  z-index: 1;
+  display: -webkit-box;
+  max-width: 85%;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
+  font-size: 13px;
+  opacity: 0.6;
+  overflow: hidden;
+  pointer-events: none;
+  animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.sent.has-arrived {
+  opacity: 1;
+  animation: fade 0.5s 2.6s forwards;
+}
+
+.message.is-leaving {
+  white-space: pre-wrap;
+  animation: rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(34px) scale(0.94);
+  }
+}
+
+@keyframes fade {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
   }
 }

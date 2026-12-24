@@ -5,6 +5,7 @@ import { parseClosing } from './closing.ts';
 import { readStanding } from './standing.ts';
 import { described } from './tools.ts';
 import { userMessage } from './user-message.ts';
+import { ASK_CARD } from '../../../shared/requests.ts';
 import { agentSaid, lead, newMission, pushSubAgent, touch, type History } from '../history.ts';
 
 /** Bookkeeping lines, often large, that say nothing about the work. They start with their type. */
@@ -165,6 +166,14 @@ function assistant(history: History, entry: Json): void {
   }
 }
 
+function asked(history: History, text: string): void {
+  const { mission, request } = history;
+  newMission(history, text);
+  history.briefing = text.trim() === ASK_CARD;
+  // What the cockpit asks for its wall is not a request of the user.
+  if (history.briefing) Object.assign(history, { mission, request });
+}
+
 function user(history: History, entry: Json): void {
   history.promptId = asString(entry.promptId) ?? history.promptId;
   history.answerId = undefined;
@@ -177,7 +186,7 @@ function user(history: History, entry: Json): void {
   if (raw.includes('<task-notification>')) taskNotification(history, raw);
   history.turn = raw.startsWith('[Request interrupted') ? 'user' : 'agent';
   const text = userMessage(entry)?.text;
-  if (text) newMission(history, text);
+  if (text) asked(history, text);
 }
 
 /** Folds one line of a Claude Code transcript into the summary of its session. */
@@ -202,7 +211,7 @@ export function reduceClaude(history: History, entry: Json): void {
   if (entry.type === 'attachment') {
     // The request sent while the agent works is the latest one too.
     const text = userMessage(entry)?.text;
-    if (text) newMission(history, text);
+    if (text) asked(history, text);
     return;
   }
   if (entry.type !== 'assistant' && entry.type !== 'user') return;

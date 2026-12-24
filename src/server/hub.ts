@@ -202,6 +202,8 @@ function buildSession(
     mission: observed?.mission,
     topic: observed?.topic,
     request: observed?.request,
+    briefing: observed?.briefing,
+    carded: observed?.carded,
     project: projectName(cwd, observed?.repo),
     cwd,
     branch: observed?.branch,

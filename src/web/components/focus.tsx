@@ -1,24 +1,55 @@
-import { Check, ExternalLink, GitBranch, GitPullRequest, Minimize2, Power, Undo2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  ExternalLink,
+  GitBranch,
+  GitPullRequest,
+  Minimize2,
+  Power,
+  Undo2,
+} from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { prefersStill } from '../lib/hooks.ts';
 import { AgentLogo } from './agent-logo.tsx';
-import { Choices } from './choices.tsx';
+import { CardView, useCardRequest } from './card.tsx';
 import { Composer } from './composer.tsx';
-import { Conversation } from './conversation.tsx';
+import { Conversation, type Outgoing } from './conversation.tsx';
 import { TaskList } from './progress.tsx';
 import { StatusIcon } from './status.tsx';
 import { Threads } from './threads.tsx';
 import { Terminal } from './terminal.tsx';
+
+/** Time left to see one's answer leave, before the next session that awaits comes. */
+const BEFORE_NEXT = 900;
+const GROW: KeyframeAnimationOptions = { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+const SHRINK: KeyframeAnimationOptions = { duration: 190, easing: 'ease-in', fill: 'forwards' };
 
 interface Props {
   session: Session;
   /** Sessions of other agents it gives work to. */
   threads: Session[];
   nameOf: (agent: string) => string;
+  /** Whether Claude has been asked to write the card of each session. */
+  withCard: boolean;
+  /** Where its small window is: it grows from there. */
+  origin?: DOMRect;
+  /** While taking stock: its rank among the sessions that await the user. */
+  review?: { rank: number; total: number };
+  /** How many other sessions await the user. */
+  others: number;
+  onNext: () => void;
   onOpen: (key: string) => void;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
   onClose: () => void;
+}
+
+/** What moves an element over a place on screen. */
+function over(element: Element, place: DOMRect): string {
+  const own = element.getBoundingClientRect();
+  const scale = `scale(${place.width / own.width}, ${place.height / own.height})`;
+  return `translate(${place.left - own.left}px, ${place.top - own.top}px) ${scale}`;
 }
 
 /** Which windows write in this conversation: the user may have it open in Claude too. */
@@ -48,8 +79,10 @@ function Whereabouts({ session, attempt }: Pick<Props, 'session' | 'attempt'>) {
   );
 }
 
-/** A window, enlarged. */
-export function Focus({ session, threads, nameOf, onOpen, attempt, onClose }: Props) {
+/** A window, enlarged: its card first, then the conversation. */
+export function Focus(props: Props) {
+  const { session, threads, nameOf, withCard, origin, review, others, onNext, onOpen, attempt, onClose } =
+    props;
   const agentName = nameOf(session.agent);
   const { terminal, tasks, subAgents, pullRequests } = session;
   const hasHistory = session.mission !== undefined || !terminal;
@@ -60,20 +93,60 @@ export function Focus({ session, threads, nameOf, onOpen, attempt, onClose }: Pr
   );
   const preferred = wantsTerminal ? 'terminal' : 'conversation';
   const view = !terminal ? 'conversation' : !hasHistory ? 'terminal' : (choice ?? preferred);
+  const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
+  const [leaving, setLeaving] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const request = useCardRequest(session, withCard, attempt);
+
+  useLayoutEffect(() => {
+    if (prefersStill()) return;
+    const element = panel.current;
+    // From its small window when there is one; from the side when it follows another.
+    const from = origin && element ? over(element, origin) : 'translateX(28px)';
+    element?.animate(
+      [
+        { transform: from, opacity: origin ? 0.5 : 0 },
+        { transform: 'none', opacity: 1 },
+      ],
+      GROW,
+    );
+  }, [origin]);
+
+  /** Goes back into its small window, when that one is on the wall. */
+  const leave = useCallback(() => {
+    const element = panel.current;
+    const tile = document.querySelector(`[data-key="${CSS.escape(session.key)}"]`);
+    if (!element || !tile || prefersStill()) return onClose();
+    setLeaving(true);
+    const back = [
+      { transform: 'none', opacity: 1 },
+      { transform: over(element, tile.getBoundingClientRect()), opacity: 0 },
+    ];
+    element.animate(back, SHRINK).onfinish = onClose;
+  }, [onClose, session.key]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // In the terminal, Escape belongs to the agent.
       const inTerminal = event.target instanceof Element && event.target.closest('.agent-terminal');
-      if (event.key === 'Escape' && !inTerminal) onClose();
+      if (event.key === 'Escape' && !inTerminal) leave();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [leave]);
+
+  const sending = (text: string) => setOutgoing((sent) => [...sent, { at: Date.now(), text }]);
+  const unsent = (text: string) => setOutgoing((sent) => sent.filter((one) => one.text !== text));
+  const sent = () => {
+    if (review) setTimeout(onNext, BEFORE_NEXT);
+  };
 
   return (
-    <div className="backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className={`focus is-${session.status}`} role="dialog" aria-label={session.title}>
+    <div
+      className={`backdrop ${leaving ? 'is-leaving' : ''}`}
+      onMouseDown={(event) => event.target === event.currentTarget && leave()}
+    >
+      <section ref={panel} className={`focus is-${session.status}`} role="dialog" aria-label={session.title}>
         <header>
           <AgentLogo id={session.agent} name={agentName} size={20} />
           <StatusIcon status={session.status} />
@@ -107,7 +180,22 @@ export function Focus({ session, threads, nameOf, onOpen, attempt, onClose }: Pr
             {session.settled ? <Undo2 size={14} /> : <Check size={14} />}
             {session.settled ? 'Rouvrir' : 'Terminé'}
           </button>
-          <button className="icon" title="Réduire (Échap)" onClick={onClose}>
+          {review && (
+            <span className="review-rank">
+              Le point · {review.rank} sur {review.total}
+            </span>
+          )}
+          {(review || others > 0) && (
+            <button
+              className={review ? 'primary' : 'soft'}
+              title="Passe à la session suivante qui t’attend"
+              onClick={onNext}
+            >
+              {review ? (others > 0 ? 'Suivante' : 'Terminer') : `Suivante à toi · ${others}`}
+              <ArrowRight size={14} />
+            </button>
+          )}
+          <button className="icon" title="Réduire (Échap)" onClick={leave}>
             <Minimize2 size={16} />
           </button>
         </header>
@@ -117,14 +205,40 @@ export function Focus({ session, threads, nameOf, onOpen, attempt, onClose }: Pr
               <Terminal key={terminal.id} id={terminal.id} />
             ) : (
               <>
-                <Conversation key={session.key} sessionKey={session.key} />
+                <div className="focus-card">
+                  <div className="column">
+                    <CardView
+                      session={session}
+                      request={request}
+                      attempt={attempt}
+                      full
+                      onSent={(message) => {
+                        sending(message);
+                        sent();
+                      }}
+                    />
+                    {request.can && session.topic && (
+                      <p className="hint">
+                        <button
+                          className="link"
+                          title="Lui envoie un message. Compte comme un message."
+                          onClick={request.ask}
+                        >
+                          Demander une fiche à jour
+                        </button>
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <Conversation key={session.key} sessionKey={session.key} outgoing={outgoing} />
                 <div className="column">
-                  {session.choices.length > 0 && session.ask && <p className="question">{session.ask}</p>}
-                  <Choices session={session} attempt={attempt} />
                   <Composer
                     session={session}
                     attempt={attempt}
                     onExpand={() => setChoice('terminal')}
+                    onSending={sending}
+                    onUnsent={unsent}
+                    onSent={sent}
                     autoFocus
                   />
                   <Whereabouts session={session} attempt={attempt} />

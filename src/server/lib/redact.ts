@@ -47,6 +47,9 @@ export function headline(markdown: string): string {
   const text = plain(markdown)
     .replace(/\s*:?\s*https?:\/\/\S+/g, '')
     .replace(/^\s*(•\s+)?/, '')
+    // Addresses of pull requests and commits, made for machines.
+    .replace(/\b[\w.-]+\/[\w.-]+#(\d+)/g, 'PR $1')
+    .replace(/\b([0-9a-f]{7})[0-9a-f]{33}\b/g, '$1')
     .replace(/([^\s.!?…:;,])\s*\n\s*\n/g, '$1. ');
   const line = oneLine(text, Infinity);
   if (line.length <= OPENING) return line;

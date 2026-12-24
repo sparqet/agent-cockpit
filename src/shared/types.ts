@@ -53,6 +53,10 @@ export interface Session {
   topic?: string;
   /** Last request of the user that tells what it is about. */
   request?: string;
+  /** Whether where it stands comes from the card it wrote, not from the start of its answer. */
+  carded?: boolean;
+  /** Whether it is writing its card, at the cockpit's request. */
+  briefing?: boolean;
   project: string;
   cwd?: string;
   branch?: string;

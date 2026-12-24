@@ -9,6 +9,7 @@ import { judge, observeClaude, type Facts } from '../src/server/sources/claude/s
 import { toolSummary } from '../src/server/sources/claude/tools.ts';
 import { parseSuggestion } from '../src/server/sources/claude/suggestions.ts';
 import { emptyHistory } from '../src/server/sources/history.ts';
+import { ASK_CARD } from '../src/shared/requests.ts';
 import { answered, said, text, tool } from './helpers/world.ts';
 
 const PLAN = 'mcp__ccd_turn__update_plan';
@@ -236,6 +237,27 @@ test('shows each kind of thing a person can send', () => {
     ],
   );
   assert.equal(read(entries).mission, 'And also this');
+});
+
+test('the card and the request for it stay out of the conversation', () => {
+  const entries = [
+    said(1, 'Fix the total of the invoices'),
+    answered(2, [text('- 📍 Invoices.\n- ✅ The total is right.\n\nLong answer.')]),
+    said(3, ASK_CARD),
+    answered(4, [text('📍 Invoices.\n✅ Nothing new.')]),
+  ];
+  assert.deepEqual(
+    toChat(entries).map(({ role, text: said }) => [role, said]),
+    [
+      ['user', 'Fix the total of the invoices'],
+      ['agent', 'Long answer.'],
+      ['notice', 'Fiche demandée depuis le cockpit'],
+    ],
+  );
+  // What the cockpit asks for is not what the user wants from the session.
+  const asking = read(entries.slice(0, 3));
+  assert.deepEqual([asking.mission, asking.briefing], ['Fix the total of the invoices', true]);
+  assert.equal(read([...entries, said(5, 'Thanks, now the taxes')]).briefing, false);
 });
 
 test('a question and its answer read as a conversation', () => {

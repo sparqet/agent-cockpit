@@ -132,6 +132,8 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
     mission: history?.mission,
     topic: history?.topic,
     request: history?.request,
+    briefing: history?.briefing === true && status === 'working' ? true : undefined,
+    carded: headline !== undefined && headline === history?.standing?.state ? true : undefined,
     cwd: desktop?.cwd ?? history?.cwd ?? live?.cwd,
     branch: desktop?.branch ?? history?.branch,
     model: history?.model ?? desktop?.model,

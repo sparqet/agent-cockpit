@@ -41,3 +41,6 @@ export function useLasting(condition: boolean, delay: number): boolean {
   }, [condition, delay]);
   return lasting;
 }
+
+/** Whether the user asked their system for less movement on screen. */
+export const prefersStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

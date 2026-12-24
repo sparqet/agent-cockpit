@@ -2,7 +2,9 @@ import type { ChatItem, ChatPage } from '../../../shared/types.ts';
 import { parseLines, readTail } from '../../lib/jsonl.ts';
 import { clip, oneLine, redact } from '../../lib/redact.ts';
 import { asArray, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
+import { ASK_CARD } from '../../../shared/requests.ts';
 import { isRelevant } from './reducer.ts';
+import { readStanding } from './standing.ts';
 import { SILENT_TOOLS, toolName, toolSummary } from './tools.ts';
 import { userMessage } from './user-message.ts';
 
@@ -61,6 +63,12 @@ function fromUser(entry: Json, id: string, at?: number): ChatItem[] {
 }
 
 /** Turns transcript lines into the conversation shown to the user. */
+/** What the cockpit asked for its wall is not something the user said. */
+function ownRequest(item: ChatItem): ChatItem {
+  if (item.role !== 'user' || item.text?.trim() !== ASK_CARD) return item;
+  return { ...item, role: 'notice', text: 'Fiche demandée depuis le cockpit' };
+}
+
 export function toChat(entries: Json[]): ChatItem[] {
   const items: ChatItem[] = [];
   const tools = new Map<string, ChatItem>();
@@ -85,13 +93,15 @@ export function toChat(entries: Json[]): ChatItem[] {
         call.tool.output = clip(redact(contentText(block.content)), MAX_OUTPUT);
       }
     }
-    items.push(...fromUser(entry, id, at));
+    items.push(...fromUser(entry, id, at).map(ownRequest));
     if (entry.type === 'assistant') {
       asArray(content).forEach((item, index) => {
         const block = asObject(item);
         if (block?.type === 'text' && asString(block.text)) {
           const role = entry.isApiErrorMessage === true ? 'notice' : 'agent';
-          items.push({ id: `${id}.${index}`, role, at, text: redact(String(block.text)) });
+          // The card is for the wall; the conversation keeps what was said.
+          const text = readStanding(redact(String(block.text))).rest.trim();
+          if (text) items.push({ id: `${id}.${index}`, role, at, text });
         } else if (block?.type === 'tool_use' && SPOKEN[String(block.name)]) {
           const input = asObject(block.input) ?? {};
           items.push({ id: `${id}.${index}`, role: 'agent', at, text: SPOKEN[String(block.name)]?.(input) });

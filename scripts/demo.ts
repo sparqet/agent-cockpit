@@ -103,7 +103,7 @@ const DEMOS: Demo[] = [
     request: 'Move every service to Node 24.',
     feed: [
       { does: 'Watch the staging deployment' },
-      'Staging runs on Node 24, all health checks are green. The PR is ready to merge.',
+      '📍 Move every service of the shop to Node 24, the new version of the engine they run on.\n✅ Everything runs on Node 24 on the test servers, without errors. The real servers still run the old one.\n👉 Tell me if I can put it on the real servers: nothing stops meanwhile.\n\nStaging runs on Node 24, all health checks are green.',
     ],
     end: {
       recap: 'Everything runs on Node 24 on the test servers, without errors.',

@@ -64,20 +64,28 @@ function byTime(a: Card, b: Card): number {
   return b.session.lastAt - a.session.lastAt;
 }
 
+/** Whether the user has something to do there. */
+export const awaitsUser = ({ status }: Card) => RANK[status] === 0;
+
+/** What needs the user first, then what works, then the rest. */
+const byNeed = (a: Card, b: Card) =>
+  Math.min(RANK[a.status], 2) - Math.min(RANK[b.status], 2) || byTime(a, b);
+
 /** The first that holds a card takes it. Finished ones are shown last. */
 const SECTIONS: { name: string; title: string; holds: (card: Card) => boolean }[] = [
   { name: 'settled', title: 'Terminées', holds: ({ session }) => session.settled },
   { name: 'pinned', title: 'Épinglées', holds: ({ session }) => session.pinned },
-  { name: 'attention', title: 'T’attendent', holds: ({ status }) => RANK[status] === 0 },
-  { name: 'working', title: 'En cours', holds: ({ status }) => status === 'working' },
-  { name: 'ready', title: 'Prêtes pour la suite', holds: () => true },
+  { name: 'attention', title: 'À toi', holds: awaitsUser },
+  { name: 'working', title: 'Au travail', holds: ({ status }) => status === 'working' },
+  { name: 'ready', title: 'Au repos', holds: () => true },
 ];
 
 /** Groups of windows in the order they are shown, without the empty ones. */
 export function inSections(cards: Card[]) {
   const groups = Map.groupBy(cards, (card) => SECTIONS.find(({ holds }) => holds(card))?.name);
   return [...SECTIONS.slice(1), ...SECTIONS.slice(0, 1)].flatMap(({ name, title }) => {
-    const group = groups.get(name)?.toSorted(byTime);
+    // Pinned windows are of every kind, so the ones that await the user come first.
+    const group = groups.get(name)?.toSorted(name === 'pinned' ? byNeed : byTime);
     return group ? [{ name, title, cards: group }] : [];
   });
 }

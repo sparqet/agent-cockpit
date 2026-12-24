@@ -1,5 +1,5 @@
 import { ArrowUp, ExternalLink, Mic, Square, SquareTerminal } from 'lucide-react';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 
@@ -9,12 +9,23 @@ interface Props {
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
   onExpand: () => void;
   autoFocus?: boolean;
+  /** Shows the message leaving, where no conversation is there to show it. */
+  bubble?: boolean;
+  /** Called when a message leaves the box, then when it has arrived, or when it could not be sent. */
+  onSending?: (text: string) => void;
+  onSent?: (text: string) => void;
+  onUnsent?: (text: string) => void;
 }
 
+/** How long a message that left stays in sight. */
+const BUBBLE_SHOWN = 3200;
+
 /** Where the user talks to an agent, by keyboard or with the agent's own dictation. */
-export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
+export function Composer(props: Props) {
+  const { session, attempt, onExpand, autoFocus, bubble, onSending, onSent, onUnsent } = props;
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [gone, setGone] = useState<{ text: string; arrived: boolean }>();
   const box = useRef<HTMLTextAreaElement>(null);
   const { reach, terminal, replies } = session;
   const listening = terminal?.listening === true;
@@ -25,8 +36,26 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
     setBusy(false);
     return succeeded;
   };
+  useEffect(() => {
+    if (!gone?.arrived) return;
+    const timer = setTimeout(() => setGone(undefined), BUBBLE_SHOWN);
+    return () => clearTimeout(timer);
+  }, [gone]);
   const send = async () => {
-    if (text.trim() && !busy && (await perform(() => api.send(session.key, text)))) setText('');
+    const message = text.trim();
+    if (!message || busy) return;
+    // The message leaves the box at once; it comes back if it could not be sent.
+    setText('');
+    setGone({ text: message, arrived: false });
+    onSending?.(message);
+    if (await perform(() => api.send(session.key, message))) {
+      setGone({ text: message, arrived: true });
+      onSent?.(message);
+    } else {
+      setGone(undefined);
+      setText(message);
+      onUnsent?.(message);
+    }
   };
   // Tab writes the first ready message, then the next one. After the last, it moves on as usual.
   const nextReply = text === '' ? replies[0] : replies[replies.indexOf(text) + 1 || replies.length];
@@ -66,7 +95,8 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
   }
   const placeholder = listening ? 'Je t’écoute… appuie encore pour envoyer' : (replies[0] ?? 'Écrire…');
   return (
-    <div className={`composer ${listening ? 'is-listening' : ''}`}>
+    <div className={`composer ${listening ? 'is-listening' : ''} ${replies[0] ? 'has-reply' : ''}`}>
+      {bubble && gone && <p className={`sent ${gone.arrived ? 'has-arrived' : ''}`}>{gone.text}</p>}
       <textarea
         ref={box}
         rows={1}

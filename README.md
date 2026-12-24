@@ -12,6 +12,8 @@ See each one move forward, talk to it, enlarge it with a click.
 Running several agents at once means switching between windows to find out which one is done and which
 one is stuck. Agent Cockpit puts them all on one local page, the ones that need you first.
 
+- **Faire le point.** One button, with the number of sessions that await you. It shows them one after the other,
+  each with its card and its ready answers; your answer sent, the next one comes.
 - **One glance per window.** What the work is for, where it stands, what is awaited, and what you have to do, in
   the agent's own words. No invented percentage.
 - **Answers ready to send.** The agent's proposed replies wait in the box: <kbd>Tab</kbd> takes one,
@@ -25,7 +27,8 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
   last session.
 - **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.
 - **Your voice.** The microphone uses Claude Code's own dictation.
-- **Enlarge.** Click a window for the whole conversation, or the agent's real terminal.
+- **Enlarge.** Click a window: it grows from its place, with its card on top, then the whole conversation, or
+  the agent's real terminal. A new answer is written out as it would be in Claude.
 - **Any agent.** Claude, Codex, Gemini, Amp, OpenCode, Copilot, Cursor, Capy, or any command you add.
 - **No extra cost.** Watching reads local files: no model is called. Only the card Claude writes for its window,
   if you turn it on, uses a few tokens.
@@ -111,9 +114,14 @@ forgotten everything about the work:
 > - ⏳ Paul is checking the text of the e-mail that customers will receive.
 > - 👉 Tell me if I can put the update online: the shop stays open meanwhile.
 
-The window shows that card: the subject, where it stands, what is awaited, and what you have to do. A session with
-something for you to do goes to **T'attendent**. **Faire le point** asks a session that has no card yet to write
-it; it counts as a message.
+The window shows that card with the same marks, and so does the top of the enlarged window. It is always the
+latest one: Claude writes it again with each answer. The conversation in the cockpit leaves it out, so that you
+do not read it twice; Claude Desktop shows all that Claude writes, the card included. A session with something
+for you to do goes to **À toi**, and is counted on **Faire le point**.
+
+**Demander sa fiche** asks a session that has none yet to write it, and the circular arrow on a window asks for
+a fresh one. Each counts as a message. When several resting sessions have no card, the cockpit offers to ask
+them all, after telling you how many messages that sends; sessions at work are left alone.
 
 This adds a [hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings, which joins the request to
 each message you send; the same switch in the settings removes it. It costs about 700 tokens per message on your
