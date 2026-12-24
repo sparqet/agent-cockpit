@@ -1,21 +1,29 @@
 import { AlignLeft, Check, FolderPlus, Maximize2, MessagesSquare, Pencil, Pin, Undo2 } from 'lucide-react';
-import { memo, useEffect, useRef, useState } from 'react';
-import type { Session } from '../../shared/types.ts';
+import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
+import type { Session, Size } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { useLeaving } from '../lib/leaving.ts';
 import { useLive } from '../lib/live.ts';
-import { sameCard, type Card } from '../lib/wall.ts';
+import { movingKey, setMoving, type Side } from '../lib/moving.ts';
+import { foremost, sameCard, type Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, useCardRequest } from './card.tsx';
 import { Answers, hasAnswers } from './choices.tsx';
 import { Composer } from './composer.tsx';
 import { Conversation, type Outgoing } from './conversation.tsx';
+import { Grip } from './grip.tsx';
 import { SessionTitle } from './session-title.tsx';
 import { StatusIcon } from './status.tsx';
 import { Threads } from './threads.tsx';
+import { Columns } from './wall.tsx';
 
 const SCREEN_LINES = 4;
-const MAX_THREADS = 3;
+const MAX_THREADS = 4;
+/** From these sizes on, a window has room for the discussion as well as the summary: beside it, or under it. */
+const BESIDE = { columns: 2, height: 260 };
+const UNDER = 460;
+/** A window that turns to its discussion keeps at least this height. */
+const LIVE_HEIGHT = 240;
 
 interface Props {
   card: Card;
@@ -33,41 +41,112 @@ interface Props {
   onFile: (session: Session) => void;
   /** Tells that this window is being dragged, then that it no longer is. */
   onDrag: (session?: Session) => void;
+  /** Called with the key of a window dropped on this one, and where. */
+  onDropped: (key: string, on: Session, side: Side) => void;
 }
 
 /** One small window: who works, on what, how far it got, and a way to answer. */
-function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFile, onDrag }: Props) {
+function TileView(props: Props) {
+  const { card, nameOf, when, fresh, withCard, attempt, onExpand, onFile, onDrag, onDropped } = props;
   const departing = useLeaving(card.session.key);
   const { session, threads, status } = card;
   const pr = session.pullRequests.at(-1);
   const box = useRef<HTMLElement>(null);
   const request = useCardRequest(session, withCard, attempt);
   const [renaming, setRenaming] = useState(false);
+  // Agents without a readable history show their screen.
+  const screen = session.headline ? undefined : session.terminal?.screen;
   // The summary, or the discussion as it goes: the user answers from here and follows several at once.
   const [live, setLive] = useLive(session.key);
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
+  /** The height the summary had: the window keeps it when it turns to its discussion, so nothing jumps. */
+  const [liveHeight, setLiveHeight] = useState<number>();
+  const showLive = (on: boolean) => {
+    const body = box.current?.querySelector<HTMLElement>('.tile-body');
+    if (on && !live && body) setLiveHeight(Math.max(body.offsetHeight, LIVE_HEIGHT));
+    setLive(on);
+  };
+  // The size being tried while the corner is dragged, then the one the user gave.
+  const columns = useContext(Columns);
+  const [trying, setTrying] = useState<Size>();
+  const size = trying ?? session.size;
+  const span = Math.min(size?.columns ?? 1, columns);
+  const height = size?.height ?? 0;
+  useEffect(() => setTrying(undefined), [session.size?.columns, session.size?.height]);
+  const resized = (next: Size | null) => {
+    setTrying(next ?? undefined);
+    void api.mark(session.key, { size: next });
+  };
+  const beside = !screen && span >= BESIDE.columns && height >= BESIDE.height;
+  const under = !screen && !beside && height >= UNDER;
+  const both = beside || under;
+  const talking = both || (live && !screen);
   const sending = (text: string) => {
     setOutgoing((sent) => [...sent, { at: Date.now(), text }]);
-    setLive(true);
+    if (!both) showLive(true);
+  };
+  // Where a window dragged over this one would go.
+  const [drop, setDrop] = useState<Side>();
+  const sideAt = (event: DragEvent): Side => {
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    const at = (event.clientX - left) / width;
+    // A window in a feature is already with others: one dropped on it joins them.
+    if (session.feature) return at < 0.5 ? 'before' : 'after';
+    return at < 0.3 ? 'before' : at > 0.7 ? 'after' : 'with';
+  };
+  const dragOver = (event: DragEvent) => {
+    const moving = movingKey();
+    if (!moving || moving === session.key) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    setDrop(sideAt(event));
   };
   const unsent = (text: string) => setOutgoing((sent) => sent.filter((one) => one.text !== text));
   const expand = () => onExpand(session.key, box.current?.getBoundingClientRect());
-  // Agents without a readable history show their screen.
-  const screen = session.headline ? undefined : session.terminal?.screen;
   useEffect(() => {
     if (fresh) box.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [fresh]);
   return (
-    <article ref={box} data-key={session.key} className={`tile is-${status} ${fresh ? 'is-fresh' : ''}`}>
+    <article
+      ref={box}
+      data-key={session.key}
+      className={[
+        `tile is-${status}`,
+        fresh ? 'is-fresh' : '',
+        size?.height ? 'is-sized' : '',
+        beside ? 'is-beside' : '',
+        under ? 'is-under' : '',
+        drop ? `drop-${drop}` : '',
+      ].join(' ')}
+      style={{ gridColumn: span > 1 ? `span ${span}` : undefined, height: size?.height } as CSSProperties}
+      onDragOver={dragOver}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
+          setDrop(undefined);
+      }}
+      onDrop={(event) => {
+        const moving = movingKey();
+        if (!moving || moving === session.key) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setDrop(undefined);
+        onDropped(moving, session, sideAt(event));
+      }}
+    >
       <header
         draggable={!renaming}
         onDragStart={(event) => {
           event.dataTransfer.setData('text/plain', session.key);
           event.dataTransfer.effectAllowed = 'move';
           if (box.current) event.dataTransfer.setDragImage(box.current, 20, 16);
+          setMoving(session.key);
           onDrag(session);
         }}
-        onDragEnd={() => onDrag(undefined)}
+        onDragEnd={() => {
+          setMoving();
+          onDrag(undefined);
+        }}
       >
         <AgentLogo
           id={session.agent}
@@ -82,11 +161,11 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
           attempt={attempt}
         />
         <div className="tile-tools">
-          {!screen && (
+          {!screen && !both && (
             <button
               className={`icon ${live ? 'on' : ''}`}
               title={live ? 'Revenir au résumé' : 'Suivre la discussion ici'}
-              onClick={() => setLive(!live)}
+              onClick={() => showLive(!live)}
             >
               {live ? <AlignLeft size={13} /> : <MessagesSquare size={13} />}
             </button>
@@ -117,59 +196,72 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
         </div>
         <StatusIcon status={status} />
       </header>
-      {live && !screen && (
-        <div className="tile-live">
-          <p className="live-top">
-            <span title={session.topic}>
-              {session.topic ? `📍 ${session.topic}` : `${session.project} · ${when}`}
-            </span>
-            <button
-              className="link"
-              title="Remet le résumé à la place de la discussion"
-              onClick={() => setLive(false)}
-            >
-              Résumé
-            </button>
+      <div className="tile-main">
+        <div className="tile-body" hidden={talking && !both} onClick={expand}>
+          <p className="where">
+            {session.project} · {when}
+            {pr && ` · PR n° ${pr.number}`}
           </p>
-          <Conversation
-            sessionKey={session.key}
-            outgoing={outgoing}
-            agent={{ id: session.agent, name: nameOf(session.agent) }}
-            working={session.status === 'working' ? { doing: session.doing, sent: session.sent } : undefined}
-            recent
-          />
-          {hasAnswers(session) && (
-            <div className="todo">
-              <Answers session={session} attempt={attempt} onSent={sending} />
-            </div>
+          {screen ? (
+            <pre className="screen">
+              {screen
+                .filter((line) => line.trim() !== '')
+                .slice(-SCREEN_LINES)
+                .join('\n') || 'Démarrage…'}
+            </pre>
+          ) : (
+            <CardView session={session} request={request} attempt={attempt} onSent={sending} />
           )}
         </div>
-      )}
-      <div className="tile-body" hidden={live && !screen} onClick={expand}>
-        <p className="where">
-          {session.project} · {when}
-          {pr && ` · PR n° ${pr.number}`}
-        </p>
-        {screen ? (
-          <pre className="screen">
-            {screen
-              .filter((line) => line.trim() !== '')
-              .slice(-SCREEN_LINES)
-              .join('\n') || 'Démarrage…'}
-          </pre>
-        ) : (
-          <CardView session={session} request={request} attempt={attempt} />
+        {talking && (
+          <div className="tile-live" style={{ height: size?.height ? undefined : liveHeight }}>
+            {!both && (
+              <p className="live-top">
+                <span title={session.topic}>
+                  {session.topic ? `📍 ${session.topic}` : `${session.project} · ${when}`}
+                </span>
+                <button
+                  className="link"
+                  title="Remet le résumé à la place de la discussion"
+                  onClick={() => showLive(false)}
+                >
+                  Résumé
+                </button>
+              </p>
+            )}
+            <Conversation
+              sessionKey={session.key}
+              outgoing={outgoing}
+              agent={{ id: session.agent, name: nameOf(session.agent) }}
+              working={
+                session.status === 'working' ? { doing: session.doing, sent: session.sent } : undefined
+              }
+              recent={!both}
+            />
+            {!both && hasAnswers(session) && (
+              <div className="todo">
+                <Answers session={session} attempt={attempt} onSent={sending} />
+              </div>
+            )}
+          </div>
         )}
       </div>
-      <Threads threads={threads.slice(0, MAX_THREADS)} nameOf={nameOf} onOpen={onExpand} />
+      <Threads
+        threads={foremost(threads, MAX_THREADS)}
+        nameOf={nameOf}
+        onOpen={onExpand}
+        more={foremost(threads, threads.length).length - foremost(threads, MAX_THREADS).length}
+        onMore={expand}
+      />
       <Composer
         session={session}
         attempt={attempt}
         onExpand={expand}
-        bubble={!live}
+        bubble={!talking}
         onSending={sending}
         onUnsent={unsent}
       />
+      <Grip span={span} columns={columns} onPreview={setTrying} onDone={resized} />
     </article>
   );
 }

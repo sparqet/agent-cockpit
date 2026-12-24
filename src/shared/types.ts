@@ -93,8 +93,23 @@ export interface Session {
   feature?: string;
   /** Whether the user declared it finished. An agent that stops running does not decide that. */
   settled: boolean;
+  /** Where the user put its window among the others; without it, the latest session comes first. */
+  place?: number;
+  /** The size the user gave its window; without it, the window is as tall as what it shows. */
+  size?: Size;
   /** When a message left the cockpit for it, as long as its agent has not shown that it took it up. */
   sent?: number;
+}
+
+/** The sizes a window can take on the wall. */
+export const MAX_COLUMNS = 6;
+export const MIN_HEIGHT = 120;
+export const MAX_HEIGHT = 1600;
+
+/** A window's size on the wall: how many columns it spans, and its height in pixels when the user set one. */
+export interface Size {
+  columns: number;
+  height?: number;
 }
 
 interface TerminalInfo {

@@ -3,6 +3,7 @@ import { useState, type CSSProperties, type DragEvent, type ReactNode } from 're
 import type { Feature, Status } from '../../shared/types.ts';
 import type { Card } from '../lib/wall.ts';
 import { StatusIcon } from './status.tsx';
+import { Wall } from './wall.tsx';
 
 /** Muted, and away from the colours that mean a state: blue, amber, red and green. */
 const COLORS = ['#9b7fe0', '#d9739f', '#3fa9a0', '#b98252', '#8f9f3c', '#7c8fa8'];
@@ -51,6 +52,8 @@ export function FeatureBox({ feature, cards, folded, onFold, onRename, onDrop, c
   const [renaming, setRenaming] = useState(false);
   const { over, handlers } = useDrop(onDrop);
   const color = COLORS[feature.color % COLORS.length];
+  // As wide as what its windows span, so that small features share a row.
+  const wide = cards.reduce((sum, { session }) => sum + (session.size?.columns ?? 1), 0);
   const count = (status: Status) => cards.filter((card) => card.status === status).length;
   const rename = (name: string) => {
     setRenaming(false);
@@ -59,7 +62,7 @@ export function FeatureBox({ feature, cards, folded, onFold, onRename, onDrop, c
   return (
     <section
       className={`feature ${over ? 'is-over' : ''}`}
-      style={{ '--feature': color, '--windows': folded ? 1 : cards.length } as CSSProperties}
+      style={{ '--feature': color, '--windows': folded ? 1 : wide } as CSSProperties}
       aria-label={feature.name}
       {...handlers}
     >
@@ -101,7 +104,7 @@ export function FeatureBox({ feature, cards, folded, onFold, onRename, onDrop, c
             ),
         )}
       </header>
-      {!folded && <div className="wall">{children}</div>}
+      {!folded && <Wall>{children}</Wall>}
     </section>
   );
 }

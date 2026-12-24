@@ -4,11 +4,14 @@ import type { Session } from '../src/shared/types.ts';
 import {
   countAgents,
   countCalls,
+  dropBeside,
   foldCalls,
+  foremost,
   inFeatures,
   inSections,
   lastExchange,
   latestAgents,
+  spotsOf,
   toCards,
 } from '../src/web/lib/wall.ts';
 
@@ -65,9 +68,83 @@ test('a feature holds its sessions, each at its place, until they are finished',
   const { groups, others } = inFeatures(toCards(sessions), features);
   assert.deepEqual(
     groups.map(({ feature, cards }) => [feature.name, ...cards.map((card) => card.session.key)]),
-    [['Wallet', 'early', 'late']],
+    [['Wallet', 'late', 'early']],
   );
   assert.deepEqual(others.map((card) => card.session.key).sort(), ['alone', 'over']);
+});
+
+test('a session under another shows there, and makes the whole await the user when it does', () => {
+  const lead = (key: string) => ({ key, at: 1 });
+  const parent = session('parent', { status: 'working', leads: [lead('asks'), lead('works'), lead('over')] });
+  const under = [
+    session('over', { settled: true }),
+    session('works', { status: 'working' }),
+    session('asks', { status: 'attention' }),
+  ];
+  const [card, ...rest] = toCards([parent, ...under]);
+  assert.equal(rest.length, 0);
+  assert.equal(card?.status, 'attention');
+  // The window lists what awaits the user first, and leaves out what they finished.
+  assert.deepEqual(
+    foremost(card?.threads ?? [], 4).map(({ key }) => key),
+    ['asks', 'works'],
+  );
+  const quiet = toCards([{ ...parent, status: 'done' } as Session, under[1] as Session]);
+  assert.equal(quiet[0]?.status, 'working');
+});
+
+test('each window has its place, which only the user changes', () => {
+  const keys = (sessions: Session[], name: string) =>
+    inSections(toCards(sessions))
+      .find((section) => section.name === name)
+      ?.cards.map((card) => card.session.key);
+  const wall = [
+    session('old', { startedAt: 1, lastAt: 9, status: 'attention', pinned: true }),
+    session('new', { startedAt: 3, lastAt: 1, pinned: true }),
+    session('mid', { startedAt: 2, lastAt: 5, status: 'working', pinned: true }),
+  ];
+  // The latest session first: neither what happens in a window nor its state moves it.
+  assert.deepEqual(keys(wall, 'pinned'), ['new', 'mid', 'old']);
+  const row = { section: 'pinned', cards: toCards(wall) };
+  const first = dropBeside(row, 'old', 'new', 'before');
+  assert.deepEqual({ pinned: first?.pinned, feature: first?.feature }, { pinned: true, feature: null });
+  const moved = wall.map((one) => (one.key === 'old' ? { ...one, place: first?.place } : one));
+  assert.deepEqual(keys(moved, 'pinned'), ['old', 'new', 'mid']);
+  const between = dropBeside({ ...row, cards: toCards(moved) }, 'mid', 'old', 'after');
+  const again = moved.map((one) => (one.key === 'mid' ? { ...one, place: between?.place } : one));
+  assert.deepEqual(keys(again, 'pinned'), ['old', 'mid', 'new']);
+  // Dropped in a feature, a window joins it; among the finished ones, it is finished.
+  assert.equal(
+    dropBeside({ feature: 'Wallet', cards: toCards(wall) }, 'old', 'mid', 'after')?.feature,
+    'Wallet',
+  );
+  assert.equal(
+    dropBeside({ section: 'settled', cards: toCards(wall) }, 'old', 'mid', 'after')?.settled,
+    true,
+  );
+  assert.equal(dropBeside(row, 'old', 'gone', 'after'), undefined);
+});
+
+test('a window the user is on stays at its spot, whatever its agent does', () => {
+  const keys = (sections: ReturnType<typeof inSections>) =>
+    sections.map(({ name, cards }) => `${name}: ${cards.map((card) => card.session.key).join(' ')}`);
+  const waiting = (key: string, startedAt: number) => session(key, { status: 'attention', startedAt });
+  const before = [waiting('a', 3), waiting('b', 2), waiting('c', 1)];
+  const spots = spotsOf(inSections(toCards(before)));
+  assert.deepEqual(spots.get('b'), { section: 'attention', index: 1 });
+  // The user answers in « b »: it starts working, and a new session asks for them.
+  const after = [
+    waiting('new', 4),
+    waiting('a', 3),
+    { ...waiting('b', 2), status: 'working' },
+    waiting('c', 1),
+  ];
+  const held = new Map([['b', { section: 'attention', index: 1 }]]);
+  assert.deepEqual(keys(inSections(toCards(after as Session[]), held)), ['attention: new b a c']);
+  assert.deepEqual(keys(inSections(toCards(after as Session[]))), ['attention: new a c', 'working: b']);
+  // What the user decides moves it at once, held or not.
+  const pinned = after.map((one) => (one.key === 'b' ? { ...one, pinned: true } : one));
+  assert.deepEqual(keys(inSections(toCards(pinned as Session[]), held)), ['pinned: b', 'attention: new a c']);
 });
 
 test('counts the agents a thread gave work to, those at work first', () => {

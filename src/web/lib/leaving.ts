@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { awaitAnswer } from './held.ts';
 
 /** Sessions a message is leaving for right now: the page says so before the server has answered. */
 const leaving = new Map<string, number>();
@@ -16,6 +17,7 @@ export async function whileLeaving<Result>(key: string, send: () => Promise<Resu
     for (const reader of readers) reader();
   };
   mark(1);
+  awaitAnswer(key);
   try {
     return await send();
   } finally {

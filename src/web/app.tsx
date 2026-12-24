@@ -7,21 +7,29 @@ import { DropBar } from './components/drop-bar.tsx';
 import { FeatureBox } from './components/feature-box.tsx';
 import { FeaturePicker } from './components/feature-picker.tsx';
 import { Focus } from './components/focus.tsx';
+import { Glide } from './components/glide.tsx';
 import { NewAgent } from './components/new-agent.tsx';
 import { Tile } from './components/tile.tsx';
 import { TopBar } from './components/top-bar.tsx';
+import { Wall } from './components/wall.tsx';
 import { api } from './lib/api.ts';
 import { useCockpit } from './lib/cockpit.ts';
+import { letGo, useHeld, useHolding } from './lib/held.ts';
+import type { Side } from './lib/moving.ts';
 import { useLasting, useNow, useStored } from './lib/hooks.ts';
 import {
   ago,
   awaitsUser,
+  dropBeside,
   inFeatures,
   inSections,
   isCurrent,
   matches,
+  spotsOf,
   toCards,
   type Card,
+  type Row,
+  type Spot,
 } from './lib/wall.ts';
 
 const ERROR_SHOWN = 7000;
@@ -59,7 +67,8 @@ export function App() {
   const [all, setAll] = useState(false);
   const [focused, setFocused] = useState<string>();
   const [creating, setCreating] = useState(false);
-  const [filing, setFiling] = useState<Session>();
+  /** The sessions being put under a feature: one, or two dropped on each other. */
+  const [filing, setFiling] = useState<Session[]>();
   const [dragged, setDragged] = useState<Session>();
   const [error, setError] = useState<string>();
   const [fresh, setFresh] = useState<string>();
@@ -167,7 +176,34 @@ export function App() {
       (search === '' || matches(session, search)),
   );
   const { groups, others } = inFeatures(toCards(shown), state?.features ?? []);
-  const sections = inSections(others);
+  const held = useHeld();
+  const sections = inSections(others, held);
+  // The wall as it is shown, for the windows held where they are and the ones dropped beside another.
+  const spots = useRef<ReadonlyMap<string, Spot>>(new Map());
+  const rows = useRef<Row[]>([]);
+  useEffect(() => {
+    spots.current = spotsOf(sections);
+    rows.current = [
+      ...groups.map(({ feature, cards }) => ({ feature: feature.name, cards })),
+      ...sections.map(({ name, cards }) => ({ section: name, cards })),
+    ];
+  });
+  useHolding(spots);
+  const dropped = useCallback(
+    (key: string, on: Session, side: Side) => {
+      const moved = rows.current.flatMap(({ cards }) => cards).find(({ session }) => session.key === key);
+      const row = rows.current.find(({ cards }) => cards.some(({ session }) => session.key === on.key));
+      if (!moved || !row) return;
+      letGo(key, on.key);
+      if (side === 'with') return setFiling([on, moved.session]);
+      const marks = dropBeside(row, key, on.key, side);
+      if (marks) void attempt(() => api.mark(key, marks));
+    },
+    [attempt],
+  );
+  const order = [...groups, ...sections]
+    .map(({ cards }) => cards.map(({ session }) => `${session.key}/${session.size?.columns ?? 1}`).join())
+    .join('|');
   // In the order of the wall, so that the next one is the one the eye expects.
   const awaiting = [...groups, ...sections.filter(({ name }) => name !== 'settled')]
     .flatMap(({ cards }) => cards)
@@ -204,10 +240,11 @@ export function App() {
       (reach === 'desktop' || reach === 'direct') &&
       choices.length === 0,
   );
-  const file = (key: string, feature: string | null) => {
+  const file = (keys: string[], feature: string | null) => {
     setFiling(undefined);
-    void attempt(() => api.setFeature(key, feature));
+    for (const key of keys) void attempt(() => api.mark(key, { feature }));
   };
+  const fileOne = useCallback((session: Session) => setFiling([session]), []);
   const tile = (card: Card) => (
     <Tile
       key={card.session.key}
@@ -218,8 +255,9 @@ export function App() {
       withCard={withCard}
       attempt={attempt}
       onExpand={expand}
-      onFile={setFiling}
+      onFile={fileOne}
       onDrag={setDragged}
+      onDropped={dropped}
     />
   );
   const passOnSuggestions = (enabled: boolean) => attempt(() => api.suggestions(enabled));
@@ -316,36 +354,38 @@ export function App() {
           Première lecture de tes conversations : {state.reading.done} sur {state.reading.total}
         </div>
       )}
-      {groups.length > 0 && (
-        <div className="features">
-          {groups.map(({ feature, cards }) => (
-            <FeatureBox
-              key={feature.name}
-              feature={feature}
-              cards={cards}
-              folded={folded.includes(`feature:${feature.name}`)}
-              onFold={() => setFolded(toggled(folded, `feature:${feature.name}`))}
-              onRename={(name) => void attempt(() => api.renameFeature(feature.name, name))}
-              onDrop={(key) => file(key, feature.name)}
+      <Glide order={`${order} ${folded.join()}`}>
+        {groups.length > 0 && (
+          <div className="features">
+            {groups.map(({ feature, cards }) => (
+              <FeatureBox
+                key={feature.name}
+                feature={feature}
+                cards={cards}
+                folded={folded.includes(`feature:${feature.name}`)}
+                onFold={() => setFolded(toggled(folded, `feature:${feature.name}`))}
+                onRename={(name) => void attempt(() => api.renameFeature(feature.name, name))}
+                onDrop={(key) => file([key], feature.name)}
+              >
+                {cards.map(tile)}
+              </FeatureBox>
+            ))}
+          </div>
+        )}
+        {sections.map(({ name, title, cards }) => (
+          <section key={name} className={`section is-${name}`}>
+            <button
+              className="section-title"
+              aria-expanded={!folded.includes(name)}
+              onClick={() => setFolded(toggled(folded, name))}
             >
-              {cards.map(tile)}
-            </FeatureBox>
-          ))}
-        </div>
-      )}
-      {sections.map(({ name, title, cards }) => (
-        <section key={name} className={`section is-${name}`}>
-          <button
-            className="section-title"
-            aria-expanded={!folded.includes(name)}
-            onClick={() => setFolded(toggled(folded, name))}
-          >
-            <ChevronDown size={13} />
-            {title} <b>{cards.length}</b>
-          </button>
-          {!folded.includes(name) && <div className="wall">{cards.map(tile)}</div>}
-        </section>
-      ))}
+              <ChevronDown size={13} />
+              {title} <b>{cards.length}</b>
+            </button>
+            {!folded.includes(name) && <Wall>{cards.map(tile)}</Wall>}
+          </section>
+        ))}
+      </Glide>
       {state && shown.length === 0 && <p className="empty">Aucune fenêtre ici.</p>}
       {(all || older > 0) && search === '' && (
         <button className="soft more" onClick={() => setAll(!all)}>
@@ -357,6 +397,10 @@ export function App() {
           key={focusedSession.key}
           session={focusedSession}
           threads={sessions.filter(({ key }) => focusedSession.leads.some((lead) => lead.key === key))}
+          opener={sessions.find(
+            ({ agent, leads }) =>
+              agent === focusedSession.agent && leads.some((lead) => lead.key === focusedSession.key),
+          )}
           nameOf={nameOf}
           withCard={withCard}
           origin={origin}
@@ -372,13 +416,22 @@ export function App() {
         />
       )}
       {dragged && (
-        <DropBar session={dragged} onNew={() => setFiling(dragged)} onOut={() => file(dragged.key, null)} />
+        <DropBar
+          session={dragged}
+          onNew={() => setFiling([dragged])}
+          onOut={() => file([dragged.key], null)}
+        />
       )}
       {filing && (
         <FeaturePicker
-          session={filing}
+          sessions={filing}
           features={state?.features ?? []}
-          onChoose={(name) => file(filing.key, name)}
+          onChoose={(name) =>
+            file(
+              filing.map(({ key }) => key),
+              name,
+            )
+          }
           onClose={stopFiling}
         />
       )}

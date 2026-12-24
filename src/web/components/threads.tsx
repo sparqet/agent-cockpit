@@ -6,10 +6,13 @@ interface Props {
   threads: Session[];
   nameOf: (agent: string) => string;
   onOpen: (key: string) => void;
+  /** How many more there are than the ones listed, and what shows them all. */
+  more?: number;
+  onMore?: () => void;
 }
 
-/** Sessions of other agents that a session gives work to. */
-export function Threads({ threads, nameOf, onOpen }: Props) {
+/** The sessions under another: those it opened, and those of other agents it gives work to. */
+export function Threads({ threads, nameOf, onOpen, more = 0, onMore }: Props) {
   if (threads.length === 0) return null;
   return (
     <ul className="threads">
@@ -22,6 +25,13 @@ export function Threads({ threads, nameOf, onOpen }: Props) {
           </button>
         </li>
       ))}
+      {more > 0 && (
+        <li>
+          <button className="more" onClick={onMore}>
+            + {more} autre{more > 1 ? 's' : ''}
+          </button>
+        </li>
+      )}
     </ul>
   );
 }

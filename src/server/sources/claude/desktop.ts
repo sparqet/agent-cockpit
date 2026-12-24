@@ -12,6 +12,8 @@ export interface DesktopSession {
   id: string;
   /** Id the app itself uses for it, in its links. */
   appId?: string;
+  /** The app's id of the session that opened this one, when a session did. */
+  openedBy?: string;
   title?: string;
   cwd?: string;
   branch?: string;
@@ -48,6 +50,7 @@ export function parseDesktopSession(data: Json): DesktopSession | undefined {
   return {
     id,
     appId: appId && /^local_[\w-]+$/.test(appId) ? appId : undefined,
+    openedBy: asString(asObject(data.spawnedFrom)?.sessionId),
     title: asString(data.title),
     cwd: asString(data.cwd),
     branch: asString(data.branch),

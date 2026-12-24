@@ -1,4 +1,4 @@
-import type { CockpitState, ServerEvent, Session } from '../shared/types.ts';
+import type { CockpitState, ServerEvent, Session, Size } from '../shared/types.ts';
 import { coalesce } from './lib/schedule.ts';
 import { projectName } from './projects.ts';
 import { sessionKey, type Observed, type Sink } from './sources/source.ts';
@@ -16,6 +16,15 @@ const ANSWERED_AFTER = 20_000;
 const CLOCKS = 5000;
 
 /** A message that left for a session, and how the session looked then. */
+/** A change to what the user decided about a window. Null takes a size or a feature away. */
+export interface MarksPatch {
+  pinned?: boolean;
+  settled?: boolean;
+  place?: number;
+  size?: Size | null;
+  feature?: string | null;
+}
+
 interface Sent {
   at: number;
   lastAt: number;
@@ -106,11 +115,15 @@ export class Hub implements Sink {
     this.#emit({ type: 'meta', meta: this.#meta });
   }
 
-  mark(key: string, patch: { pinned?: boolean; settled?: boolean }): void {
+  /** What the user decides about a window. A null size gives it back its own height. */
+  mark(key: string, patch: MarksPatch): void {
     const current = this.#marks.get(key) ?? { pinned: false };
     const marks: Marks = {
       ...current,
       pinned: patch.pinned ?? current.pinned,
+      place: patch.place ?? current.place,
+      size: patch.size === undefined ? current.size : (patch.size ?? undefined),
+      feature: patch.feature === undefined ? current.feature : (patch.feature ?? undefined),
       settledAt: patch.settled === undefined ? current.settledAt : patch.settled ? Date.now() : undefined,
     };
     this.#save(key, marks);
@@ -127,11 +140,6 @@ export class Hub implements Sink {
   /** Features that hold at least one session. */
   usedFeatures(): Set<string> {
     return new Set([...this.#marks.values()].flatMap(({ feature }) => feature ?? []));
-  }
-
-  /** Puts a session under a feature, or takes it out. */
-  setFeature(key: string, feature?: string): void {
-    this.#save(key, { ...(this.#marks.get(key) ?? { pinned: false }), feature });
   }
 
   /** Names a session here; without a name, it shows the one its application gives it. */
@@ -271,6 +279,8 @@ function buildSession(
     pinned: marks.pinned,
     feature: marks.feature,
     settled: false,
+    place: marks.place,
+    size: marks.size,
   };
   if (terminal) {
     const claudeReady = isClaude && observed?.live === true;

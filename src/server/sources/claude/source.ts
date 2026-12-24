@@ -1,4 +1,4 @@
-import type { ChatPage, PlanUsage, Reach, Status, SubAgent, Task } from '../../../shared/types.ts';
+import type { ChatPage, Lead, PlanUsage, Reach, Status, SubAgent, Task } from '../../../shared/types.ts';
 import type { Paths } from '../../config.ts';
 import type { Store } from '../../store.ts';
 import { HistoryIndex } from '../history-index.ts';
@@ -24,6 +24,8 @@ export interface Facts {
   desktop?: DesktopSession;
   live?: LiveSession;
   suggestion?: Suggestion;
+  /** The sessions it opened in the desktop app, and when. */
+  opened?: Lead[];
 }
 
 const WAITING: Record<string, string> = {
@@ -149,7 +151,7 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
     tasks,
     subAgents: settleSubAgents(history?.subAgents ?? [], running),
     pullRequests,
-    leads: history?.leads,
+    leads: [...(history?.leads ?? []), ...(facts.opened ?? [])],
     reach: reachOf(facts),
     canOpen: desktop !== undefined,
   };
@@ -171,6 +173,10 @@ export class ClaudeSource implements Source {
   readonly standing: UserHook;
   #sink?: Sink;
   readonly #hidden = new Set<string>();
+  /** Each session the desktop app knows, by the id the app gives it. */
+  readonly #apps = new Map<string, string>();
+  /** Each session that another one opened: the app's id of that one, and when. */
+  readonly #openers = new Map<string, { by: string; at: number }>();
 
   constructor(paths: Omit<Paths, 'codex'>, store: Store, events: ClaudeEvents) {
     this.#index = new HistoryIndex(
@@ -192,7 +198,7 @@ export class ClaudeSource implements Source {
     );
     this.#desktop = new DesktopMetadata(
       paths.claudeDesktop,
-      (desktop) => this.#merge(desktop.id, { desktop }),
+      (desktop) => this.#mergeDesktop(desktop),
       (usage) => events.usage(usage),
     );
     this.standing = standingHook(paths);
@@ -242,9 +248,26 @@ export class ClaudeSource implements Source {
     this.#sink?.remove(sessionKey(AGENT, id));
   }
 
+  /** A session that another one opened shows under it: both are told of each other, whichever is read first. */
+  #mergeDesktop(desktop: DesktopSession): void {
+    if (desktop.appId) this.#apps.set(desktop.appId, desktop.id);
+    const { openedBy } = desktop;
+    if (openedBy) this.#openers.set(desktop.id, { by: openedBy, at: desktop.createdAt ?? 0 });
+    this.#merge(desktop.id, { desktop });
+    const opener = openedBy && this.#apps.get(openedBy);
+    if (opener) this.#merge(opener, {});
+  }
+
+  #openedBy(appId?: string): Lead[] {
+    return [...this.#openers].flatMap(([id, { by, at }]) =>
+      by === appId ? [{ key: sessionKey(AGENT, id), at }] : [],
+    );
+  }
+
   #merge(id: string, patch: Partial<Facts>): void {
     if (this.#hidden.has(id)) return;
-    const facts = { ...this.#facts.get(id), ...patch };
+    const known = { ...this.#facts.get(id), ...patch };
+    const facts = { ...known, opened: this.#openedBy(known.desktop?.appId) };
     this.#facts.set(id, facts);
     const session = observeClaude(id, facts);
     if (session) this.#sink?.upsert(session);

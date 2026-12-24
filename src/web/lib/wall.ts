@@ -7,7 +7,7 @@ const PENDING = 72 * HOUR;
 
 const RANK: Record<Status, number> = { attention: 0, error: 0, working: 1, done: 2, idle: 3, unknown: 3 };
 
-/** One window: a session, and the sessions of other agents it gives work to. */
+/** One window: a session, and the sessions under it: those it opened, and those of other agents it gives work to. */
 export interface Card {
   session: Session;
   threads: Session[];
@@ -51,25 +51,49 @@ export function toCards(sessions: Session[]): Card[] {
     });
 }
 
+/** A session under it that awaits the user makes the whole await them, even while the others work. */
 function overall({ status }: Session, threads: Session[]): Status {
-  if (RANK[status] < RANK.done) return status;
-  return (['working', 'attention'] as const).find((name) => threads.some((t) => t.status === name)) ?? status;
+  if (RANK[status] === 0) return status;
+  if (threads.some((thread) => RANK[thread.status] === 0)) return 'attention';
+  return status === 'working' || threads.some((thread) => thread.status === 'working') ? 'working' : status;
 }
 
-/** Latest first, except windows at work: they keep their place, so that none moves while being read. */
-function byTime(a: Card, b: Card): number {
-  if (a.status === 'working' && b.status === 'working') {
-    return (b.session.startedAt ?? 0) - (a.session.startedAt ?? 0);
-  }
-  return b.session.lastAt - a.session.lastAt;
+/** The sessions under another that its window has room for: those that await the user, then those at work. */
+export function foremost(threads: Session[], room: number): Session[] {
+  return threads
+    .filter(({ settled }) => !settled)
+    .toSorted((a, b) => Math.min(RANK[a.status], 2) - Math.min(RANK[b.status], 2))
+    .slice(0, room);
+}
+
+/** Between two windows, the room of a minute of sessions. */
+const APART = 60_000;
+
+/** Where a window stands among the others: where the user put it, else the latest session first. */
+const rankOf = ({ place, startedAt }: Session) => place ?? -(startedAt ?? 0);
+
+/** Each window has its place, which nothing that happens in it changes: only the user moves it. */
+const byPlace = (a: Card, b: Card) =>
+  rankOf(a.session) - rankOf(b.session) || a.session.key.localeCompare(b.session.key);
+
+/** The place of a window put between two others; at an end of a row, one of them is missing. */
+function placeBetween(before?: Session, after?: Session): number | undefined {
+  if (before && after) return (rankOf(before) + rankOf(after)) / 2;
+  if (before) return rankOf(before) + APART;
+  return after && rankOf(after) - APART;
 }
 
 /** Whether the user has something to do there. */
 export const awaitsUser = ({ status }: Card) => RANK[status] === 0;
 
-/** What needs the user first, then what works, then the rest. */
-const byNeed = (a: Card, b: Card) =>
-  Math.min(RANK[a.status], 2) - Math.min(RANK[b.status], 2) || byTime(a, b);
+/** Where a window is shown: its group, and its rank there. */
+export interface Spot {
+  section: string;
+  index: number;
+}
+
+/** The groups a window goes through by itself, as its agent stops, works and asks. */
+const BY_STATE = ['attention', 'working', 'ready'];
 
 /** The first that holds a card takes it. Finished ones are shown last. */
 const SECTIONS: { name: string; title: string; holds: (card: Card) => boolean }[] = [
@@ -80,14 +104,44 @@ const SECTIONS: { name: string; title: string; holds: (card: Card) => boolean }[
   { name: 'ready', title: 'Au repos', holds: () => true },
 ];
 
-/** Groups of windows in the order they are shown, without the empty ones. */
-export function inSections(cards: Card[]) {
-  const groups = Map.groupBy(cards, (card) => SECTIONS.find(({ holds }) => holds(card))?.name);
+/**
+ * Groups of windows in the order they are shown, without the empty ones. A window the user is on stays at the
+ * spot it had, whatever its agent does meanwhile: nothing moves under the hand.
+ */
+export function inSections(cards: Card[], held: ReadonlyMap<string, Spot> = new Map()) {
+  const sectionOf = (card: Card) => {
+    const own = SECTIONS.find(({ holds }) => holds(card))?.name ?? '';
+    const spot = held.get(card.session.key);
+    // What the user decides, pinning or finishing, moves it at once.
+    return spot && BY_STATE.includes(own) && BY_STATE.includes(spot.section) ? spot.section : own;
+  };
+  const groups = Map.groupBy(cards, sectionOf);
   return [...SECTIONS.slice(1), ...SECTIONS.slice(0, 1)].flatMap(({ name, title }) => {
-    // Pinned windows are of every kind, so the ones that await the user come first.
-    const group = groups.get(name)?.toSorted(name === 'pinned' ? byNeed : byTime);
-    return group ? [{ name, title, cards: group }] : [];
+    const group = groups.get(name)?.toSorted(byPlace);
+    return group ? [{ name, title, cards: atTheirSpots(group, name, held) }] : [];
   });
+}
+
+/** The windows in use, back at the rank they had; the others around them, in order. */
+function atTheirSpots(cards: Card[], section: string, held: ReadonlyMap<string, Spot>): Card[] {
+  const rank = ({ session }: Card) => {
+    const spot = held.get(session.key);
+    return spot?.section === section ? spot.index : undefined;
+  };
+  const kept = cards.filter((card) => rank(card) !== undefined);
+  const placed = cards.filter((card) => rank(card) === undefined);
+  for (const card of kept.toSorted((a, b) => (rank(a) ?? 0) - (rank(b) ?? 0)))
+    placed.splice(Math.min(rank(card) ?? 0, placed.length), 0, card);
+  return placed;
+}
+
+/** Where each window of these groups is shown. */
+export function spotsOf(sections: { name: string; cards: Card[] }[]): Map<string, Spot> {
+  return new Map(
+    sections.flatMap(({ name, cards }) =>
+      cards.map(({ session }, index) => [session.key, { section: name, index }] as const),
+    ),
+  );
 }
 
 /** Splits the wall: the features the user made, and the windows that are in none. */
@@ -98,10 +152,7 @@ export function inFeatures(cards: Card[], features: Feature[]) {
   const groups = Map.groupBy(cards, featureOf);
   return {
     groups: features.flatMap((feature) => {
-      // By age: a window keeps its place whatever happens in it.
-      const group = groups
-        .get(feature.name)
-        ?.toSorted((a, b) => (a.session.startedAt ?? 0) - (b.session.startedAt ?? 0));
+      const group = groups.get(feature.name)?.toSorted(byPlace);
       return group ? [{ feature, cards: group }] : [];
     }),
     others: groups.get(undefined) ?? [],
@@ -194,4 +245,26 @@ export function lastExchange(items: ChatItem[]): ChatItem[] {
       0,
     ),
   );
+}
+
+/** A row of the wall: the windows of a feature, or of one of the groups. */
+export interface Row {
+  feature?: string;
+  section?: string;
+  cards: Card[];
+}
+
+/** What changes for a window dropped beside another one: its place, and the row it joins. */
+export function dropBeside(row: Row, key: string, on: string, side: 'before' | 'after') {
+  const others = row.cards.map(({ session }) => session).filter((session) => session.key !== key);
+  const at = others.findIndex((session) => session.key === on);
+  if (at < 0) return undefined;
+  const place = placeBetween(
+    others[at - (side === 'before' ? 1 : 0)],
+    others[at + (side === 'before' ? 0 : 1)],
+  );
+  if (row.feature) return { place, feature: row.feature };
+  if (row.section === 'settled') return { place, settled: true };
+  // The groups by state are not chosen: there, a window only changes rank.
+  return { place, feature: null, pinned: row.section === 'pinned' };
 }

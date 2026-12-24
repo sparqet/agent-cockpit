@@ -207,6 +207,24 @@ test('never starts Claude on a billed key', async () => {
   world.signIn({ loggedIn: true, authMethod: 'claude.ai' });
 });
 
+test('a window keeps the place and the size the user gave it', async () => {
+  const url = `/api/sessions/claude:${FREE}`;
+  const size = { columns: 2, height: 420 };
+  assert.equal((await request('PATCH', url, { place: -12.5, size })).statusCode, 200);
+  await until(() => session(`claude:${FREE}`).place === -12.5);
+  assert.deepEqual(session(`claude:${FREE}`).size, size);
+  assert.deepEqual(store.marks().get(`claude:${FREE}`)?.size, size);
+  // Pinning it changes nothing else, and a null size gives the window back its own.
+  await request('PATCH', url, { pinned: true });
+  await until(() => session(`claude:${FREE}`).pinned);
+  assert.equal(session(`claude:${FREE}`).place, -12.5);
+  await request('PATCH', url, { pinned: false, size: null });
+  await until(() => !session(`claude:${FREE}`).pinned);
+  assert.equal(session(`claude:${FREE}`).size, undefined);
+  assert.equal((await request('PATCH', url, { size: { columns: 0 } })).statusCode, 400);
+  assert.equal((await request('PATCH', url, { size: { columns: 2, height: 9000 } })).statusCode, 400);
+});
+
 test('a hidden window comes back when something new happens', async () => {
   const url = `/api/sessions/claude:${FREE}`;
   await request('PATCH', url, { settled: true });
@@ -234,12 +252,8 @@ test('renames a session where it lives, or here when that cannot be done', async
 
 test('features are made, joined, renamed and gone with their last session', async () => {
   const names = () => hub.meta.features.map(({ name, color }) => `${name} ${color}`);
-  const put = async (id: string, name: string | null) => {
-    const url = `/api/sessions/claude:${id}/feature`;
-    return (
-      await app.inject({ method: 'PUT', url, payload: { name }, headers: { host: 'localhost:4400', cookie } })
-    ).statusCode;
-  };
+  const put = async (id: string, feature: string | null) =>
+    (await request('PATCH', `/api/sessions/claude:${id}`, { feature })).statusCode;
   assert.equal(await put(FREE, ' Wallet '), 200);
   assert.equal(await put(HELD, 'wallet'), 200);
   assert.equal(await put(DESKTOP, 'KYC'), 200);
@@ -347,4 +361,13 @@ test('shows a session as starting once a message left for it, until its agent ta
   settle();
   assert.deepEqual([own.session('claude:t')?.status, own.session('claude:t')?.sent], ['done', undefined]);
   ownStore.close();
+});
+
+test('a session opened by another one in Claude Desktop shows under it', async () => {
+  const OPENED = '44444444-4444-4444-8444-444444444444';
+  world.transcript('app', OPENED, [said(1, 'Opened request', { cwd }), answered(2, [text('Done')])]);
+  world.inDesktop(OPENED, 'local_opened', 'Opened by another', 'local_abc');
+  await until(() => session(`claude:${DESKTOP}`).leads.some(({ key }) => key === `claude:${OPENED}`));
+  await until(() => session(`claude:${OPENED}`).title === 'Opened by another');
+  assert.deepEqual(session(`claude:${OPENED}`).leads, []);
 });

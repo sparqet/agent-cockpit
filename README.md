@@ -27,11 +27,20 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
   enlarged session to its neighbour on the wall. Each answer and each block of code has its copy button.
 - **You decide what is finished.** An agent that stops running is ready for more; it leaves the wall when you
   press **Terminé**.
-- **Your managers first.** When a Claude session gives work to Capy threads, they are listed in its window, and
-  the window stays under way until they finish. You talk to Claude.
-- **One frame per feature.** Drag a window by its title into a feature, or onto **Nouvelle feature** to make one.
-  Its sessions stay side by side under a large name. Click the name to change it. A feature goes away with its
-  last session.
+- **Your managers first.** When a Claude session gives work to Capy threads, or opens other sessions in Claude
+  Desktop, they are listed in its window, the ones that await you first. The window stays under way until they
+  finish, and awaits you when one of them does. Click one to read it and answer it; its enlarged window names the
+  session that opened it.
+- **Each window has its place.** Nothing that happens in a window moves it: the latest session comes first, until
+  you drag a window by its title to where you want it. The window you read or write in stays where it is, even
+  when its agent starts or stops, and for a minute and a half after you sent it a message. A window that does
+  change group glides there.
+- **Windows of the size you want.** Drag the corner of a window: wider, taller, smaller. A small one keeps the
+  subject and what you have to do; a large one shows the discussion beside the summary, or under it.
+  Double-click the corner to give the window back its own size.
+- **One frame per feature.** Drop a window on another one to put both under a feature, or drag it into a feature,
+  or onto **Nouvelle feature**. Its sessions stay side by side under a large name. Click the name to change it.
+  A feature goes away with its last session.
 - **Names you choose.** The pencil renames a session. A Claude session is renamed with Claude's own command, so
   Claude Desktop shows the new name too; it calls no model. Other agents' sessions are renamed in the cockpit.
 - **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.

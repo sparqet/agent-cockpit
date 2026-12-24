@@ -37,8 +37,10 @@ const SHRINK: KeyframeAnimationOptions = { duration: 190, easing: 'ease-in', fil
 
 interface Props {
   session: Session;
-  /** Sessions of other agents it gives work to. */
+  /** The sessions under it: those it opened, and those of other agents it gives work to. */
   threads: Session[];
+  /** The session that opened it, when one did. */
+  opener?: Session;
   nameOf: (agent: string) => string;
   /** Whether Claude has been asked to write the card of each session. */
   withCard: boolean;
@@ -96,7 +98,9 @@ function Whereabouts({ session, attempt }: Pick<Props, 'session' | 'attempt'>) {
 
 /** A window, enlarged: its card first, then the conversation. */
 export function Focus(props: Props) {
-  const { session, threads, nameOf, withCard, origin, instant, rail, review, others } = props;
+  const { session, threads, opener, nameOf, withCard, origin, instant, rail, review, others } = props;
+  const opened = threads.filter(({ agent }) => agent === session.agent);
+  const given = threads.filter(({ agent }) => agent !== session.agent);
   const { onNext, onOpen, onSwitch, attempt, onClose } = props;
   const [listed, setListed] = useStored('rail', true);
   const agentName = nameOf(session.agent);
@@ -335,10 +339,22 @@ export function Focus(props: Props) {
                 <TaskList tasks={tasks} />
               </div>
             )}
-            {threads.length > 0 && (
+            {opener && (
+              <div>
+                <h3>Ouverte par</h3>
+                <Threads threads={[opener]} nameOf={nameOf} onOpen={onOpen} />
+              </div>
+            )}
+            {opened.length > 0 && (
+              <div>
+                <h3>Sous-sessions</h3>
+                <Threads threads={opened} nameOf={nameOf} onOpen={onOpen} />
+              </div>
+            )}
+            {given.length > 0 && (
               <div>
                 <h3>Fait travailler</h3>
-                <Threads threads={threads} nameOf={nameOf} onOpen={onOpen} />
+                <Threads threads={given} nameOf={nameOf} onOpen={onOpen} />
               </div>
             )}
             {subAgents.length > 0 && (

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { Session } from '../shared/types.ts';
 import { claudeSignIn, isInstalled, listAgents, programs, type AgentProgram } from './agents.ts';
 import type { ConfigFile, Paths } from './config.ts';
-import type { Hub } from './hub.ts';
+import type { Hub, MarksPatch } from './hub.ts';
 import { errorText, Refusal } from './lib/errors.ts';
 import { run } from './lib/run.ts';
 import { asObject, asString } from './lib/values.ts';
@@ -276,11 +276,12 @@ export class Actions {
     await this.#continue(session);
   }
 
-  /** Puts a session under a feature, made if needed, or takes it out of its own. */
-  setFeature(key: string, name: string | null): void {
+  /** What the user decides about a window. A feature it names is made if needed; null takes the session out of its own. */
+  mark(key: string, patch: MarksPatch): void {
+    if (patch.feature === undefined) return this.#hub.mark(key, patch);
     this.#session(key);
-    const feature = name === null ? undefined : this.#featureNamed(name);
-    this.#hub.setFeature(key, feature);
+    const feature = patch.feature === null ? null : this.#featureNamed(patch.feature);
+    this.#hub.mark(key, { ...patch, feature });
     this.#keepUsedFeatures();
   }
 

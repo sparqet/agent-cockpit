@@ -1,4 +1,4 @@
-import type { ChatPage } from '../../shared/types.ts';
+import type { ChatPage, Size } from '../../shared/types.ts';
 import { whileLeaving } from './leaving.ts';
 
 async function call<Result>(method: string, path: string, body?: unknown): Promise<Result> {
@@ -15,6 +15,15 @@ async function call<Result>(method: string, path: string, body?: unknown): Promi
 const session = (key: string) => `/sessions/${encodeURIComponent(key)}`;
 type Target = Promise<{ key: string }>;
 
+/** What the user decides about a window. */
+interface Marks {
+  pinned?: boolean;
+  settled?: boolean;
+  feature?: string | null;
+  place?: number;
+  size?: Size | null;
+}
+
 export const api = {
   messages: (key: string, before?: number) =>
     call<ChatPage>('GET', `${session(key)}/messages${before ? `?before=${before}` : ''}`),
@@ -24,10 +33,9 @@ export const api = {
     call<{ text: string }>('POST', '/dictation', { step, key }),
   act: (key: string, action: 'resume' | 'interrupt' | 'stop' | 'open' | 'share'): Target =>
     call('POST', `${session(key)}/${action}`, {}),
-  mark: (key: string, marks: { pinned?: boolean; settled?: boolean }) => call('PATCH', session(key), marks),
+  /** Null takes a size or a feature away. */
+  mark: (key: string, marks: Marks) => call<undefined>('PATCH', session(key), marks),
   rename: (key: string, title: string) => call<undefined>('PUT', `${session(key)}/title`, { title }),
-  setFeature: (key: string, name: string | null) =>
-    call<undefined>('PUT', `${session(key)}/feature`, { name }),
   renameFeature: (from: string, to: string) => call<undefined>('PUT', '/features', { from, to }),
   start: (agent: string, cwd: string, prompt: string): Target =>
     call('POST', '/agents', { agent, cwd, prompt }),

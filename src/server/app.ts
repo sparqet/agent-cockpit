@@ -1,7 +1,7 @@
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
-import type { ServerEvent } from '../shared/types.ts';
+import { MAX_COLUMNS, MAX_HEIGHT, MIN_HEIGHT, type ServerEvent } from '../shared/types.ts';
 import type { Actions } from './actions.ts';
 import type { Hub } from './hub.ts';
 import { errorText, Refusal } from './lib/errors.ts';
@@ -16,10 +16,19 @@ const MAX_MESSAGE = 200_000;
 
 const Key = z.object({ key: z.string() });
 const Message = z.object({ text: z.string().max(MAX_MESSAGE) });
-const Marks = z.object({ pinned: z.boolean().optional(), settled: z.boolean().optional() });
+const Size = z.object({
+  columns: z.number().int().min(1).max(MAX_COLUMNS),
+  height: z.number().int().min(MIN_HEIGHT).max(MAX_HEIGHT).optional(),
+});
+const Marks = z.object({
+  pinned: z.boolean().optional(),
+  settled: z.boolean().optional(),
+  place: z.number().finite().optional(),
+  size: Size.nullable().optional(),
+  feature: z.string().max(200).nullable().optional(),
+});
 const Title = z.object({ title: z.string().max(200) });
 const Dictation = z.object({ step: z.enum(['listen', 'heard', 'quiet']), key: z.string().optional() });
-const FeatureChoice = z.object({ name: z.string().max(200).nullable() });
 const Renaming = z.object({ from: z.string(), to: z.string().max(200) });
 const Start = z.object({ agent: z.string(), cwd: z.string(), prompt: z.string().max(MAX_MESSAGE) });
 const Enabled = z.object({ enabled: z.boolean() });
@@ -77,12 +86,7 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   app.patch('/api/sessions/:key', (request) => {
-    hub.mark(Key.parse(request.params).key, Marks.parse(request.body));
-    return { ok: true };
-  });
-
-  app.put('/api/sessions/:key/feature', (request) => {
-    actions.setFeature(Key.parse(request.params).key, FeatureChoice.parse(request.body).name);
+    actions.mark(Key.parse(request.params).key, Marks.parse(request.body));
     return { ok: true };
   });
 

@@ -57,9 +57,10 @@ export function fakeWorld() {
       writeFileSync(join(folder('fake/running'), 'other.json'), JSON.stringify({ sessionId, status }));
     },
     /** Declares a session that Claude Desktop knows. */
-    inDesktop: (sessionId: string, appId: string, title = 'In Desktop') => {
+    inDesktop: (sessionId: string, appId: string, title = 'In Desktop', openedBy?: string) => {
       const file = join(folder('desktop/claude-code-sessions/account'), `${appId}.json`);
-      const session = { sessionId: appId, cliSessionId: sessionId, title, lastActivityAt: 1 };
+      const spawnedFrom = openedBy && { sessionId: openedBy };
+      const session = { sessionId: appId, cliSessionId: sessionId, title, lastActivityAt: 1, spawnedFrom };
       writeFileSync(file, JSON.stringify(session));
     },
     /** Chooses how the next messages typed in Claude Desktop end. */

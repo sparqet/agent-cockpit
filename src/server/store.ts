@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { Size } from '../shared/types.ts';
 import type { History } from './sources/history.ts';
 
 const SCHEMA = `
@@ -14,6 +15,9 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS kept (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 `;
 
+/** Columns of the marks that came after the first version: a table made before lacks them. */
+const ADDED = { feature: 'TEXT', title: 'TEXT', place: 'REAL', size: 'TEXT' };
+
 /** Bump when a reducer changes: histories are read again from the start. */
 const HISTORY_VERSION = 14;
 
@@ -26,6 +30,10 @@ export interface Marks {
   feature?: string;
   /** Name the user gave it here, when its own application cannot be told. */
   title?: string;
+  /** Where the user put its window among the others. */
+  place?: number;
+  /** The size the user gave its window. */
+  size?: Size;
 }
 
 /** What the cockpit remembers between two runs. The agents' own files are never written. */
@@ -35,11 +43,10 @@ export class Store {
   constructor(dataDir: string) {
     this.#db = new DatabaseSync(dataDir === ':memory:' ? dataDir : join(dataDir, 'cockpit.db'));
     this.#db.exec(SCHEMA);
-    // Added after the first version: a table made before lacks it.
     const columns = this.#db.prepare('PRAGMA table_info(marks)').all();
-    for (const added of ['feature', 'title']) {
+    for (const [added, type] of Object.entries(ADDED)) {
       if (!columns.some(({ name }) => name === added))
-        this.#db.exec(`ALTER TABLE marks ADD COLUMN ${added} TEXT`);
+        this.#db.exec(`ALTER TABLE marks ADD COLUMN ${added} ${type}`);
     }
     const version = this.#db.prepare('PRAGMA user_version').get()?.user_version;
     if (version !== HISTORY_VERSION) {
@@ -83,7 +90,7 @@ export class Store {
   }
 
   marks(): Map<string, Marks> {
-    const rows = this.#db.prepare('SELECT key, pinned, hidden_at, feature, title FROM marks').all();
+    const rows = this.#db.prepare('SELECT * FROM marks').all();
     return new Map(
       rows.map((row) => [
         String(row.key),
@@ -92,6 +99,8 @@ export class Store {
           settledAt: row.hidden_at === null ? undefined : Number(row.hidden_at),
           feature: row.feature === null ? undefined : String(row.feature),
           title: row.title === null ? undefined : String(row.title),
+          place: row.place === null ? undefined : Number(row.place),
+          size: row.size === null ? undefined : (JSON.parse(String(row.size)) as Size),
         },
       ]),
     );
@@ -99,7 +108,17 @@ export class Store {
 
   saveMarks(key: string, marks: Marks): void {
     this.#db
-      .prepare('INSERT OR REPLACE INTO marks (key, pinned, hidden_at, feature, title) VALUES (?, ?, ?, ?, ?)')
-      .run(key, Number(marks.pinned), marks.settledAt ?? null, marks.feature ?? null, marks.title ?? null);
+      .prepare(
+        'INSERT OR REPLACE INTO marks (key, pinned, hidden_at, feature, title, place, size) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(
+        key,
+        Number(marks.pinned),
+        marks.settledAt ?? null,
+        marks.feature ?? null,
+        marks.title ?? null,
+        marks.place ?? null,
+        marks.size ? JSON.stringify(marks.size) : null,
+      );
   }
 }
