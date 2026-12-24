@@ -1742,3 +1742,63 @@ kbd {
 .calls[open] > summary svg {
   transform: rotate(90deg);
 }
+
+/* A small window that follows its discussion instead of showing its summary */
+
+.tile-live {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tile-body[hidden] {
+  display: none;
+}
+
+.live-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 14px 7px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+.live-top span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-live .conversation {
+  flex: 1 1 auto;
+  height: 300px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.tile-live .column {
+  padding: 10px 14px;
+}
+
+.tile-live .message.user {
+  max-width: 92%;
+  padding: 6px 10px;
+  border-radius: 11px;
+}
+
+.tile-live .copy {
+  right: 0;
+  background: var(--surface);
+}
+
+.tile-live .todo {
+  margin: 0 10px 8px;
+}
+
+.tile-live .thinking {
+  font-size: 12.5px;
+}

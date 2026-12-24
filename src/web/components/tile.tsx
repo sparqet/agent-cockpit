@@ -1,12 +1,15 @@
-import { Check, FolderPlus, Maximize2, Pencil, Pin, Undo2 } from 'lucide-react';
+import { AlignLeft, Check, FolderPlus, Maximize2, MessagesSquare, Pencil, Pin, Undo2 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { useLeaving } from '../lib/leaving.ts';
+import { useLive } from '../lib/live.ts';
 import { sameCard, type Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, useCardRequest } from './card.tsx';
+import { Answers, hasAnswers } from './choices.tsx';
 import { Composer } from './composer.tsx';
+import { Conversation, type Outgoing } from './conversation.tsx';
 import { SessionTitle } from './session-title.tsx';
 import { StatusIcon } from './status.tsx';
 import { Threads } from './threads.tsx';
@@ -40,6 +43,14 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
   const box = useRef<HTMLElement>(null);
   const request = useCardRequest(session, withCard, attempt);
   const [renaming, setRenaming] = useState(false);
+  // The summary, or the discussion as it goes: the user answers from here and follows several at once.
+  const [live, setLive] = useLive(session.key);
+  const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
+  const sending = (text: string) => {
+    setOutgoing((sent) => [...sent, { at: Date.now(), text }]);
+    setLive(true);
+  };
+  const unsent = (text: string) => setOutgoing((sent) => sent.filter((one) => one.text !== text));
   const expand = () => onExpand(session.key, box.current?.getBoundingClientRect());
   // Agents without a readable history show their screen.
   const screen = session.headline ? undefined : session.terminal?.screen;
@@ -71,6 +82,15 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
           attempt={attempt}
         />
         <div className="tile-tools">
+          {!screen && (
+            <button
+              className={`icon ${live ? 'on' : ''}`}
+              title={live ? 'Revenir au résumé' : 'Suivre la discussion ici'}
+              onClick={() => setLive(!live)}
+            >
+              {live ? <AlignLeft size={13} /> : <MessagesSquare size={13} />}
+            </button>
+          )}
           <button className="icon" title="Renommer" onClick={() => setRenaming(true)}>
             <Pencil size={13} />
           </button>
@@ -97,7 +117,35 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
         </div>
         <StatusIcon status={status} />
       </header>
-      <div className="tile-body" onClick={expand}>
+      {live && !screen && (
+        <div className="tile-live">
+          <p className="live-top">
+            <span title={session.topic}>
+              {session.topic ? `📍 ${session.topic}` : `${session.project} · ${when}`}
+            </span>
+            <button
+              className="link"
+              title="Remet le résumé à la place de la discussion"
+              onClick={() => setLive(false)}
+            >
+              Résumé
+            </button>
+          </p>
+          <Conversation
+            sessionKey={session.key}
+            outgoing={outgoing}
+            agent={{ id: session.agent, name: nameOf(session.agent) }}
+            working={session.status === 'working' ? { doing: session.doing, sent: session.sent } : undefined}
+            recent
+          />
+          {hasAnswers(session) && (
+            <div className="todo">
+              <Answers session={session} attempt={attempt} onSent={sending} />
+            </div>
+          )}
+        </div>
+      )}
+      <div className="tile-body" hidden={live && !screen} onClick={expand}>
         <p className="where">
           {session.project} · {when}
           {pr && ` · PR n° ${pr.number}`}
@@ -114,7 +162,14 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
         )}
       </div>
       <Threads threads={threads.slice(0, MAX_THREADS)} nameOf={nameOf} onOpen={onExpand} />
-      <Composer session={session} attempt={attempt} onExpand={expand} bubble />
+      <Composer
+        session={session}
+        attempt={attempt}
+        onExpand={expand}
+        bubble={!live}
+        onSending={sending}
+        onUnsent={unsent}
+      />
     </article>
   );
 }

@@ -185,3 +185,13 @@ export function countCalls(calls: ChatItem[]): string {
   const failed = calls.filter(({ tool }) => tool?.failed).length;
   return `${calls.length} actions${failed > 0 ? `, dont ${failed} en échec` : ''}`;
 }
+
+/** The last request and what was answered since: what a small window has room for. */
+export function lastExchange(items: ChatItem[]): ChatItem[] {
+  return items.slice(
+    Math.max(
+      items.findLastIndex(({ role }) => role === 'user'),
+      0,
+    ),
+  );
+}

@@ -35,6 +35,9 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
 - **Names you choose.** The pencil renames a session. A Claude session is renamed with Claude's own command, so
   Claude Desktop shows the new name too; it calls no model. Other agents' sessions are renamed in the cockpit.
 - **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.
+- **Follow several discussions at once.** Send a message from a small window and it shows the discussion in
+  place of its summary: your message, then what the agent says and does, as it comes. Answer from there.
+  **Résumé** puts the summary back; the discussion icon of a window shows its discussion without sending.
 - **Your voice, without leaving the page.** The microphone of every window, whatever its agent, uses Claude
   Code's own dictation: click it, speak, click again, and your words are written in the box. Nothing leaves
   until you press <kbd>Enter</kbd>. <kbd>Esc</kbd> forgets what you were saying.

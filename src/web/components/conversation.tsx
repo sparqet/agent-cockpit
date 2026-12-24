@@ -6,7 +6,7 @@ import type { ChatItem } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { onMessages } from '../lib/cockpit.ts';
 import { prefersStill, useNow } from '../lib/hooks.ts';
-import { countCalls, foldCalls } from '../lib/wall.ts';
+import { countCalls, foldCalls, lastExchange } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 
 const NEAR_BOTTOM = 120;
@@ -148,9 +148,11 @@ interface Props {
   outgoing: Outgoing[];
   agent: { id: string; name: string };
   working?: Working;
+  /** In a small window: only the last request and what the agent answered since. */
+  recent?: boolean;
 }
 
-export function Conversation({ sessionKey, outgoing, agent, working }: Props) {
+export function Conversation({ sessionKey, outgoing, agent, working, recent }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const lastEnd = useRef<string>(undefined);
@@ -224,13 +226,15 @@ export function Conversation({ sessionKey, outgoing, agent, working }: Props) {
   };
 
   const known = new Set(items?.map((item) => item.id));
-  const shown = [...older.filter((item) => !known.has(item.id)), ...(items ?? [])];
+  const all = [...older.filter((item) => !known.has(item.id)), ...(items ?? [])];
   const arrived = (sent: Outgoing) =>
     items?.some(
       ({ role, text, at }) =>
         role === 'user' && text?.trim() === sent.text && (at ?? 0) > sent.at - SAME_MESSAGE,
     );
   const leaving = outgoing.filter((sent) => !arrived(sent));
+  // A message on its way opens a new exchange: the one before leaves the small window.
+  const shown = !recent ? all : leaving.length > 0 ? [] : lastExchange(all);
   // Counted from the request, as long as the agent has said nothing since.
   const last = items?.findLast(({ role }) => role === 'user' || role === 'agent');
   const asked = last?.role === 'user' ? last.at : undefined;
@@ -243,9 +247,9 @@ export function Conversation({ sessionKey, outgoing, agent, working }: Props) {
       ? (doing ?? `${agent.name} ${shown.at(-1)?.tool ? 'travaille' : 'réfléchit'}…`)
       : `Message envoyé. ${agent.name} se met en route…`;
   return (
-    <div className="conversation" ref={box} onScroll={onScroll}>
+    <div className={`conversation ${recent ? 'is-recent' : ''}`} ref={box} onScroll={onScroll}>
       <div className="column">
-        {before && (
+        {before && !recent && (
           <button className="soft" disabled={loadingOlder} onClick={() => void loadOlder()}>
             {loadingOlder ? 'Lecture…' : 'Messages précédents'}
           </button>
@@ -270,7 +274,9 @@ export function Conversation({ sessionKey, outgoing, agent, working }: Props) {
           </div>
         ))}
         {thinking && items && <ThinkingLine agent={agent} label={thinking} since={since} />}
-        {items?.length === 0 && !thinking && <p className="empty">Aucun message pour l’instant</p>}
+        {shown.length === 0 && items && !thinking && leaving.length === 0 && (
+          <p className="empty">Aucun message pour l’instant</p>
+        )}
         {!items && !error && <p className="empty">Lecture…</p>}
         {error && <p className="empty">{error}</p>}
       </div>

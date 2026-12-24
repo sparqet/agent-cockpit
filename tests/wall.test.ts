@@ -7,6 +7,7 @@ import {
   foldCalls,
   inFeatures,
   inSections,
+  lastExchange,
   latestAgents,
   toCards,
 } from '../src/web/lib/wall.ts';
@@ -98,4 +99,13 @@ test('folds a long run of actions and keeps the last one in sight', () => {
   );
   const [, run] = folded;
   assert.equal(run && 'calls' in run && countCalls(run.calls), '3 actions, dont 1 en échec');
+});
+
+test('a small window shows the last request and what was answered since', () => {
+  const item = (id: string, role: 'user' | 'agent') => ({ id, role, text: id });
+  const ids = (items: { id: string }[]) => items.map(({ id }) => id).join(' ');
+  const talk = [item('q1', 'user'), item('a1', 'agent'), item('q2', 'user'), item('a2', 'agent')];
+  assert.equal(ids(lastExchange([...talk, item('a3', 'agent')])), 'q2 a2 a3');
+  // A conversation read from its middle starts with answers.
+  assert.equal(ids(lastExchange([item('a0', 'agent'), item('a1', 'agent')])), 'a0 a1');
 });
