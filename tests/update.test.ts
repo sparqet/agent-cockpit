@@ -32,6 +32,10 @@ test('an update is told when the repository the cockpit was cloned from has a co
     git(author ?? '', 'push', 'origin', 'main');
     assert.equal(await newerCommit(copy), newer);
 
+    // Downloaded without being taken, it is still to take.
+    git(copy ?? '', 'fetch');
+    assert.equal(await newerCommit(copy), newer);
+
     git(copy ?? '', 'pull');
     assert.equal(await newerCommit(copy), undefined);
     // A copy with work of its own lacks nothing.

@@ -21,9 +21,9 @@ export async function newerCommit(root = ROOT): Promise<string | undefined> {
   const listed = await git('ls-remote', 'origin', `refs/heads/${branch}`);
   const [commit = ''] = listed.ok ? listed.stdout.split(/\s/) : [];
   if (!/^[0-9a-f]{40,64}$/.test(commit)) return undefined;
-  // A commit this folder already holds is its own, or one from before.
-  const held = await git('cat-file', '-e', `${commit}^{commit}`);
-  return held.ok ? undefined : commit.slice(0, 7);
+  // Downloaded is not enough: only what the current commit builds on is in use here.
+  const inUse = await git('merge-base', '--is-ancestor', commit, 'HEAD');
+  return inUse.ok ? undefined : commit.slice(0, 7);
 }
 
 /** What the user types to take the update: it replaces the cockpit that runs. */
