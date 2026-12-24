@@ -1,4 +1,4 @@
-import { Keyboard, ListChecks, Plus, Search, Settings, X } from 'lucide-react';
+import { ArrowUpCircle, Keyboard, ListChecks, Plus, Search, Settings, X } from 'lucide-react';
 import type { RefObject } from 'react';
 import type { PlanUsage } from '../../shared/types.ts';
 import { AgentLogo } from './agent-logo.tsx';
@@ -33,6 +33,9 @@ interface Props {
   onShortcuts: () => void;
   /** The commit the cockpit runs. */
   commit?: string;
+  /** The newer commit that exists, and what to do to hear how to take it. */
+  update?: string;
+  onUpdate: () => void;
   /** How many sessions await the user, and the way to go through them. */
   awaiting: number;
   onReview: () => void;
@@ -132,6 +135,15 @@ export function TopBar(props: Props) {
         )}
       </label>
       <span className="spacer" />
+      {props.update && (
+        <button
+          className="field is-update"
+          title={`Une version plus récente du cockpit existe (${props.update}). Un clic copie la commande qui l’installe.`}
+          onClick={props.onUpdate}
+        >
+          <ArrowUpCircle size={14} /> Mise à jour
+        </button>
+      )}
       <Meter label="5 h" value={usage?.fiveHour} />
       <Meter label="7 j" value={usage?.sevenDay} />
       <Menu className="icon" title="Réglages" label={<Settings size={16} />}>

@@ -4,13 +4,17 @@ import type { Session } from '../src/shared/types.ts';
 import {
   countAgents,
   countCalls,
+  dayOf,
   dropBeside,
   foldCalls,
   foremost,
+  hourOf,
   inFeatures,
   inSections,
   lastExchange,
   latestAgents,
+  neighbour,
+  openedDays,
   spotsOf,
   toCards,
 } from '../src/web/lib/wall.ts';
@@ -185,4 +189,43 @@ test('a small window shows the last request and what was answered since', () => 
   assert.equal(ids(lastExchange([...talk, item('a3', 'agent')])), 'q2 a2 a3');
   // A conversation read from its middle starts with answers.
   assert.equal(ids(lastExchange([item('a0', 'agent'), item('a1', 'agent')])), 'a0 a1');
+});
+
+test('a conversation names each day once, and each message has its hour', () => {
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 5, day, hour, minute).getTime();
+  const now = at(12, 18);
+  assert.equal(hourOf(at(12, 9, 5)), '09:05');
+  assert.deepEqual(
+    [at(12, 0), at(11, 23, 59), at(9, 12), new Date(2025, 11, 31, 12).getTime()].map((time) =>
+      dayOf(time, now),
+    ),
+    ['Aujourd’hui', 'Hier', 'mardi 9 juin', '31 décembre 2025'],
+  );
+  // An action without a time belongs to the day of what is around it.
+  assert.deepEqual(openedDays([at(11, 10), at(11, 22), undefined, at(12, 8), at(12, 9)], now), [
+    'Hier',
+    undefined,
+    undefined,
+    'Aujourd’hui',
+    undefined,
+  ]);
+});
+
+test('the keyboard goes from a window to the next one, in the order of the wall or straight up and down', () => {
+  const at = (key: string, column: number, top: number, columns = 1, height = 200) =>
+    ({ key, left: column * 380, top, width: columns * 380 - 10, height }) as const;
+  // A wide window over two columns, a row of three, then one window alone under the second column.
+  const wall = [at('wide', 0, 0, 2), at('a', 0, 300), at('b', 1, 300), at('c', 2, 300), at('last', 1, 600)];
+  const go = (from: string | undefined, way: 'left' | 'right' | 'up' | 'down') => neighbour(wall, from, way);
+  assert.equal(go(undefined, 'right'), 'wide');
+  assert.deepEqual([go('wide', 'right'), go('a', 'left'), go('c', 'right')], ['a', 'wide', 'last']);
+  assert.deepEqual([go('wide', 'left'), go('last', 'right')], ['wide', 'last']);
+  assert.deepEqual(
+    [go('wide', 'down'), go('b', 'up'), go('b', 'down'), go('last', 'up')],
+    ['a', 'wide', 'last', 'b'],
+  );
+  // Nothing is in line above the third column or under the first: the nearest row takes it.
+  assert.deepEqual([go('c', 'up'), go('a', 'down'), go('last', 'down')], ['wide', 'last', 'last']);
+  // A window that left the wall hands over to the first one.
+  assert.equal(go('gone', 'down'), 'wide');
 });

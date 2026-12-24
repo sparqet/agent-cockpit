@@ -9,6 +9,8 @@ const schema = z.object({
   /** Opens the cockpit; anyone holding it can type in the agents' terminals. */
   token: z.string().min(32),
   notifications: z.boolean().default(false),
+  /** Asks the repository the cockpit was cloned from, a few times a day, whether a newer commit exists. */
+  updates: z.boolean().default(true),
   /** Lets Claude's applications write in the sessions started here, through Remote Control. */
   sharing: z.boolean().default(false),
   /** Groups of sessions made by the user. */

@@ -11,6 +11,8 @@ interface RunOptions {
   cwd?: string;
   input?: string;
   timeout?: number;
+  /** Variables added to the ones every agent process gets. */
+  env?: Record<string, string>;
 }
 
 /** Runs a command without a shell. A failure is a value, not an exception. */
@@ -21,7 +23,7 @@ export function run(command: string, args: string[], options: RunOptions = {}): 
       args,
       {
         cwd: options.cwd,
-        env: agentEnv(),
+        env: { ...agentEnv(), ...options.env },
         timeout: options.timeout ?? 20_000,
         maxBuffer: 32 * 1024 * 1024,
       },

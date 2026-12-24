@@ -15,6 +15,13 @@
   --done: #39794a;
   --idle: #6e6e6e;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Code: few colours, each for one kind of word. */
+  --code-keyword: #9a3fb0;
+  --code-string: #2f7a38;
+  --code-number: #a85a00;
+  --code-name: #1f6fc7;
+  --code-type: #0c7483;
+  --code-tag: #b8433a;
   color-scheme: light;
 }
 
@@ -32,6 +39,12 @@
   --error: #e07a70;
   --done: #7db58a;
   --idle: #a0a0a0;
+  --code-keyword: #c79bea;
+  --code-string: #9bcf8e;
+  --code-number: #eaa76a;
+  --code-name: #82b4f5;
+  --code-type: #62cbd9;
+  --code-tag: #f08a80;
   color-scheme: dark;
 }
 
@@ -332,6 +345,11 @@ body:has(.backdrop) {
 }
 
 /* An agent whose service does not answer: said where its sessions are counted. */
+.field.is-update {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  color: var(--accent);
+}
+
 .field.is-down {
   border-color: color-mix(in srgb, var(--attention) 50%, var(--line));
   color: color-mix(in srgb, var(--attention) 75%, var(--text));
@@ -2225,4 +2243,128 @@ kbd {
 
 .threads .more {
   color: var(--faint);
+}
+
+/* Code in an answer: its language named in the corner, its words coloured by kind */
+
+.language {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  color: var(--faint);
+  font: 11px var(--mono);
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.code:hover > .language {
+  opacity: 0;
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--faint);
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag {
+  color: var(--code-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--code-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--code-number);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--code-name);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-attr,
+.hljs-attribute,
+.hljs-property {
+  color: var(--code-type);
+}
+
+.hljs-tag,
+.hljs-name,
+.hljs-deletion,
+.hljs-variable.language_ {
+  color: var(--code-tag);
+}
+
+.hljs-meta {
+  color: var(--soft);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
+}
+
+/* When it was said: the day between two messages, the hour when the pointer is on one */
+
+.message {
+  position: relative;
+}
+
+.day {
+  margin: 20px 0 4px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.day::first-letter {
+  text-transform: uppercase;
+}
+
+.at {
+  position: absolute;
+  top: -15px;
+  right: 2px;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.message:hover > .at {
+  opacity: 1;
+}
+
+/* The window the keyboard is on: ringed, with its tools in sight, and never under the top bar */
+
+.tile {
+  scroll-margin: 62px 0 16px;
+}
+
+.tile.is-cursor {
+  outline-color: var(--accent);
+}
+
+.tile.is-cursor .tile-tools {
+  display: flex;
 }

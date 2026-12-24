@@ -1,15 +1,27 @@
 import { ArrowDown, Check, ChevronRight, Copy, Image, LoaderCircle } from 'lucide-react';
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  isValidElement,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import Markdown, { type Components } from 'react-markdown';
+import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 import type { ChatItem } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { onMessages } from '../lib/cockpit.ts';
 import { prefersStill, useNow } from '../lib/hooks.ts';
-import { countCalls, foldCalls, lastExchange } from '../lib/wall.ts';
+import { countCalls, foldCalls, hourOf, lastExchange, openedDays } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 
 const NEAR_BOTTOM = 120;
+const DAY_CHECK = 10 * 60_000;
 /** How long a new answer takes to be written out, whatever its length. */
 const WRITING = { perCharacter: 5, least: 400, most: 2400 };
 /** A message that left the box counts as the same as one read back within this delay. */
@@ -51,8 +63,12 @@ function CopyButton({ text }: { text: () => string }) {
 
 function CodeBlock({ children }: { children?: ReactNode }) {
   const block = useRef<HTMLPreElement>(null);
+  // The language its author named, which is also what it is coloured as.
+  const named = isValidElement<{ className?: string }>(children) ? children.props.className : undefined;
+  const language = /language-(\S+)/.exec(named ?? '')?.[1];
   return (
     <div className="code">
+      {language && <small className="language">{language}</small>}
       <CopyButton text={() => block.current?.textContent ?? ''} />
       <pre ref={block}>{children}</pre>
     </div>
@@ -99,6 +115,8 @@ function useWriting(text: string, on: boolean): string {
 }
 
 const PLUGINS = [remarkGfm];
+/** Colours the code that names its language. Guessing one would colour plain output as code. */
+const COLOURS = [rehypeHighlight];
 const COMPONENTS: Components = {
   a: ({ href, children }) => (
     <a href={href} target="_blank" rel="noreferrer">
@@ -134,7 +152,12 @@ function ItemView({ item, fresh }: { item: ChatItem; fresh: boolean }) {
   return (
     <div className={`message ${item.role}`}>
       {item.role === 'agent' && <CopyButton text={() => item.text ?? ''} />}
-      <Markdown remarkPlugins={PLUGINS} components={COMPONENTS}>
+      {/* Once the answer is whole: colouring half a block at each word would slow its writing. */}
+      <Markdown
+        remarkPlugins={PLUGINS}
+        rehypePlugins={text === item.text ? COLOURS : undefined}
+        components={COMPONENTS}
+      >
         {text}
       </Markdown>
       {item.images && (
@@ -142,6 +165,7 @@ function ItemView({ item, fresh }: { item: ChatItem; fresh: boolean }) {
           <Image size={13} /> {item.images > 1 ? `${item.images} images jointes` : 'Image jointe'}
         </p>
       )}
+      {item.at !== undefined && <time className="at">{hourOf(item.at)}</time>}
     </div>
   );
 }
@@ -169,6 +193,8 @@ export function Conversation({ sessionKey, outgoing, agent, working, recent }: P
   const [error, setError] = useState<string>();
   /** Whether something arrived below while the user was reading further up. */
   const [below, setBelow] = useState(false);
+  // Days are named from today, which changes while the page stays open.
+  const now = useNow(DAY_CHECK);
 
   const load = useCallback(async () => {
     try {
@@ -250,6 +276,14 @@ export function Conversation({ sessionKey, outgoing, agent, working, recent }: P
     : working.sent === undefined
       ? (doing ?? `${agent.name} ${shown.at(-1)?.tool ? 'travaille' : 'réfléchit'}…`)
       : `Message envoyé. ${agent.name} se met en route…`;
+  const lines = foldCalls(shown);
+  // A small window shows one exchange: it has no room, and no need, for the day.
+  const days = recent
+    ? []
+    : openedDays(
+        lines.map((entry) => ('calls' in entry ? entry.calls[0]?.at : entry.at)),
+        now,
+      );
   return (
     <div className={`conversation ${recent ? 'is-recent' : ''}`} ref={box} onScroll={onScroll}>
       <div className="column">
@@ -258,20 +292,23 @@ export function Conversation({ sessionKey, outgoing, agent, working, recent }: P
             {loadingOlder ? 'Lecture…' : 'Messages précédents'}
           </button>
         )}
-        {foldCalls(shown).map((entry) =>
-          'calls' in entry ? (
-            <details key={entry.id} className="calls">
-              <summary>
-                <ChevronRight size={12} /> {countCalls(entry.calls)}
-              </summary>
-              {entry.calls.map((item) => (
-                <Item key={item.id} item={item} fresh={false} />
-              ))}
-            </details>
-          ) : (
-            <Item key={entry.id} item={entry} fresh={first !== undefined && !first.has(entry.id)} />
-          ),
-        )}
+        {lines.map((entry, index) => (
+          <Fragment key={entry.id}>
+            {days[index] && <p className="day">{days[index]}</p>}
+            {'calls' in entry ? (
+              <details className="calls">
+                <summary>
+                  <ChevronRight size={12} /> {countCalls(entry.calls)}
+                </summary>
+                {entry.calls.map((item) => (
+                  <Item key={item.id} item={item} fresh={false} />
+                ))}
+              </details>
+            ) : (
+              <Item item={entry} fresh={first !== undefined && !first.has(entry.id)} />
+            )}
+          </Fragment>
+        ))}
         {leaving.map(({ at, text }) => (
           <div key={at} className="message user is-leaving">
             {text}

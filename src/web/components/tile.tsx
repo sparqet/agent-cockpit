@@ -32,6 +32,8 @@ interface Props {
   when: string;
   /** Set for a moment after the user acted on this window, or opened it. */
   fresh: boolean;
+  /** Whether the keyboard is on this window. */
+  cursor: boolean;
   /** Whether Claude has been asked to write the card of each session. */
   withCard: boolean;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
@@ -125,6 +127,7 @@ function TileView(props: Props) {
       className={[
         `tile is-${status}`,
         fresh ? 'is-fresh' : '',
+        props.cursor ? 'is-cursor' : '',
         size?.height ? 'is-sized' : '',
         beside ? 'is-beside' : '',
         under ? 'is-under' : '',
@@ -289,6 +292,7 @@ export const Tile = memo(
     sameCard(before.card, after.card) &&
     before.when === after.when &&
     before.fresh === after.fresh &&
+    before.cursor === after.cursor &&
     before.withCard === after.withCard &&
     before.nameOf === after.nameOf,
 );

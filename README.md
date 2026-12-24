@@ -211,6 +211,7 @@ the same switch removes it. Suggestions count slightly toward your plan, as in a
 | `language` | Dictation language, such as `"fr"`; the system language by default            |
 | `agents`   | Your own agents: `[{ "id": "aider", "name": "Aider", "command": ["aider"] }]` |
 | `capy`     | Command of a Capy MCP server, or `null` to leave Capy out                     |
+| `updates`  | `false` to stop asking the repository whether a newer commit exists           |
 
 Claude Code dictates in the language it answers in. When you have not chosen one, the cockpit sets it for its
 own windows; your Claude settings are not modified.
@@ -224,12 +225,17 @@ shown on the wall and stops after ten minutes without use.
 
 Shortcuts: <kbd>Tab</kbd> ready answer, <kbd>N</kbd> new agent, <kbd>/</kbd> search, <kbd>Esc</kbd> close,
 <kbd>Alt</kbd>+<kbd>M</kbd> microphone, <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> previous and next session,
-<kbd>?</kbd> all of them. The settings menu shows the commit the cockpit runs.
+<kbd>J</kbd> <kbd>K</kbd> or the arrows from a window to the next, then <kbd>Enter</kbd> to enlarge it,
+<kbd>R</kbd> to write in it, <kbd>P</kbd> to pin it, <kbd>T</kbd> when it is finished, <kbd>?</kbd> all of them. The
+settings menu shows the commit the cockpit runs, and the top bar tells when a newer one exists.
 
 ## Privacy and safety
 
 - The server listens on `127.0.0.1` only, and requires a secret link that the launcher opens for you.
 - Requests from other sites are refused.
+- A few times a day, `git ls-remote` asks the repository this folder was cloned from whether a newer commit
+  exists, to tell you that an update is there. Nothing about you or your sessions is sent, nothing is downloaded,
+  and `"updates": false` turns it off.
 - API keys, tokens and passwords are masked in conversations. Terminals show what the agent shows.
 - Agents' files are read, never written, except your Claude Code settings if you turn on the card
   Claude writes for its window, or the suggestions of Claude Desktop. To uninstall, turn both off, then delete this folder, `~/.agent-cockpit` and the

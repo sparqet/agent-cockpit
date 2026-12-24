@@ -91,6 +91,8 @@ export function Composer(props: Props) {
       quiet();
       return;
     }
+    // Escape leaves the box: the keyboard is back on the wall.
+    if (event.key === 'Escape') box.current?.blur();
     const accepts = event.key === 'Tab' ? !event.shiftKey : event.key === 'ArrowRight' && text === '';
     if (accepts && nextReply) {
       event.preventDefault();

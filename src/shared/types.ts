@@ -154,6 +154,8 @@ export interface CockpitState {
   commit?: string;
   sessions: Session[];
   agents: Agent[];
+  /** A newer commit of the cockpit exists where it was cloned from: its name, and the command that takes it. */
+  update?: { commit: string; command: string };
   /** Agents whose own service does not answer: what the wall shows of them dates from its last answer. */
   unreachable: string[];
   usage?: PlanUsage;

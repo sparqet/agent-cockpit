@@ -181,6 +181,34 @@ const EXACT = new Intl.DateTimeFormat('fr', { dateStyle: 'medium', timeStyle: 's
 /** « 24 déc. 2026, 14:32 »: what « 3 h » stands for. */
 export const exactTime = (at: number): string => EXACT.format(at);
 
+const CLOCK = new Intl.DateTimeFormat('fr', { hour: '2-digit', minute: '2-digit' });
+const DAY = new Intl.DateTimeFormat('fr', { weekday: 'long', day: 'numeric', month: 'long' });
+const DAY_OF_A_YEAR = new Intl.DateTimeFormat('fr', { day: 'numeric', month: 'long', year: 'numeric' });
+const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+
+/** « 14:32 » */
+export const hourOf = (at: number): string => CLOCK.format(at);
+
+/** « Aujourd’hui », « Hier », then « mardi 22 décembre »: the day something was said, seen from now. */
+export function dayOf(at: number, now: number): string {
+  const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
+  if (days <= 0) return 'Aujourd’hui';
+  if (days === 1) return 'Hier';
+  const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+  return (sameYear ? DAY : DAY_OF_A_YEAR).format(at);
+}
+
+/** For each line of a conversation, the day it opens: named once, above the first line of that day. */
+export function openedDays(times: (number | undefined)[], now: number): (string | undefined)[] {
+  let day: string | undefined;
+  return times.map((at) => {
+    const own = at === undefined ? undefined : dayOf(at, now);
+    if (own === undefined || own === day) return undefined;
+    day = own;
+    return own;
+  });
+}
+
 const MAX_AGENTS = 8;
 
 /** « 2 sous-agents au travail, 5 ont fini » */
@@ -272,4 +300,37 @@ export function dropBeside(row: Row, key: string, on: string, side: 'before' | '
   if (row.section === 'settled') return { place, settled: true };
   // The groups by state are not chosen: there, a window only changes rank.
   return { place, feature: null, pinned: row.section === 'pinned' };
+}
+
+/** A window as it is drawn on the page. */
+export interface Placed {
+  key: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export type Way = 'left' | 'right' | 'up' | 'down';
+
+/**
+ * The window the keyboard goes to from another one. Left and right follow the order of the wall, from a row to
+ * the next; up and down go to the nearest window above or below. Without a start, the first window.
+ */
+export function neighbour(placed: Placed[], from: string | undefined, way: Way): string | undefined {
+  const index = placed.findIndex(({ key }) => key === from);
+  const own = placed[index];
+  if (!own) return placed[0]?.key;
+  if (way === 'left' || way === 'right') return placed[index + (way === 'right' ? 1 : -1)]?.key ?? from;
+  const away = (other: Placed) =>
+    way === 'down' ? other.top - (own.top + own.height) : own.top - (other.top + other.height);
+  const shared = (other: Placed) =>
+    Math.min(other.left + other.width, own.left + own.width) - Math.max(other.left, own.left);
+  const beyond = placed.filter((other) => away(other) >= -1);
+  // What is in line with it first; a window above or below nothing goes to the nearest row.
+  const inLine = beyond.filter((other) => shared(other) > 0);
+  const [nearest] = (inLine.length > 0 ? inLine : beyond).toSorted(
+    (a, b) => away(a) - away(b) || shared(b) - shared(a),
+  );
+  return nearest?.key ?? from;
 }

@@ -20,7 +20,7 @@ import { api } from './lib/api.ts';
 import { useCockpit } from './lib/cockpit.ts';
 import { letGo, useHeld, useHolding } from './lib/held.ts';
 import type { Side } from './lib/moving.ts';
-import { useLasting, useNow, useStored } from './lib/hooks.ts';
+import { prefersStill, useLasting, useNow, useStored } from './lib/hooks.ts';
 import {
   ago,
   awaitsUser,
@@ -29,11 +29,14 @@ import {
   inSections,
   isCurrent,
   matches,
+  neighbour,
   spotsOf,
   toCards,
   type Card,
+  type Placed,
   type Row,
   type Spot,
+  type Way,
 } from './lib/wall.ts';
 
 const ERROR_SHOWN = 7000;
@@ -47,6 +50,23 @@ const SLOW = 250;
 const PLACEHOLDERS = [0, 1, 2, 3, 4, 5];
 /** How long the offer to ask for the missing cards stays away once put off. */
 const LATER = 12 * 60 * 60_000;
+/** Where each key takes the keyboard on the wall. The arrows only once it is on a window: they scroll otherwise. */
+const WAYS: Record<string, Way> = {
+  j: 'right',
+  k: 'left',
+  ArrowRight: 'right',
+  ArrowLeft: 'left',
+  ArrowDown: 'down',
+  ArrowUp: 'up',
+};
+const tileOf = (key: string) => document.querySelector<HTMLElement>(`.tile[data-key="${CSS.escape(key)}"]`);
+/** The windows of the wall as they are drawn, in its order. */
+function placedTiles(): Placed[] {
+  return [...document.querySelectorAll<HTMLElement>('.tile[data-key]')].map((tile) => {
+    const { left, top, width, height } = tile.getBoundingClientRect();
+    return { key: tile.dataset.key ?? '', left, top: top + window.scrollY, width, height };
+  });
+}
 const isTyping = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input, textarea, select, .agent-terminal') !== null;
 
@@ -83,6 +103,8 @@ export function App() {
   const [fresh, setFresh] = useState<string>();
   const [notice, setNotice] = useState<Notice>();
   const [helping, setHelping] = useState(false);
+  /** The window the keyboard is on, when the user goes through the wall with it. */
+  const [cursor, setCursor] = useState<string>();
   /** Where the enlarged window comes from, when it comes from the wall. */
   const [origin, setOrigin] = useState<DOMRect>();
   const [instant, setInstant] = useState(false);
@@ -194,6 +216,51 @@ export function App() {
     [known],
   );
   const sessions = useMemo(() => state?.sessions ?? [], [state]);
+
+  // The wall by keyboard: from a window to the next, then what the pointer would do there.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const busy = enlarged || creating || filing !== undefined || helping;
+      if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey || busy) return;
+      const go = (way: Way, from = cursor) => {
+        const next = neighbour(placedTiles(), from, way);
+        setCursor(next);
+        const behavior = prefersStill() ? 'auto' : 'smooth';
+        if (next) tileOf(next)?.scrollIntoView({ block: 'nearest', behavior });
+        return next;
+      };
+      const way = WAYS[event.key];
+      const session = sessions.find(({ key }) => key === cursor);
+      const tile = cursor === undefined ? null : tileOf(cursor);
+      if (way && (cursor !== undefined || event.key.length === 1)) go(way);
+      else if (!session || !tile) return;
+      else if (event.key === 'Escape') setCursor(undefined);
+      else if (event.key === 'Enter') {
+        // On a button, Enter presses it.
+        if (event.target instanceof Element && event.target.closest('button, a, summary')) return;
+        expand(session.key, tile.getBoundingClientRect());
+      } else if (event.key === 'r') {
+        const box = tile.querySelector('textarea');
+        if (box) box.focus();
+        else expand(session.key, tile.getBoundingClientRect());
+      } else if (event.key === 'p') {
+        void attempt(() => api.mark(session.key, { pinned: !session.pinned }));
+      } else if (event.key === 't') {
+        // The keyboard goes on to its neighbour: the window is about to leave.
+        if (session.status !== 'working' && go('right') === cursor) go('left');
+        settle(session);
+      } else return;
+      event.preventDefault();
+    };
+    // A click says where the user is: the keyboard's mark would say otherwise.
+    const onPointer = () => setCursor(undefined);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointer);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointer);
+    };
+  }, [attempt, creating, cursor, enlarged, expand, filing, helping, sessions, settle]);
   const current = sessions.filter((session) => all || search !== '' || isCurrent(session, now));
   const older = sessions.length - current.length;
   const agentCounts = countBy(current, (session) => session.agent);
@@ -284,6 +351,7 @@ export function App() {
       nameOf={nameOf}
       when={ago(card.session.lastAt, now)}
       fresh={card.session.key === fresh}
+      cursor={card.session.key === cursor}
       withCard={withCard}
       attempt={attempt}
       onExpand={expand}
@@ -293,6 +361,16 @@ export function App() {
       onDropped={dropped}
     />
   );
+  /** The cockpit cannot replace itself while it runs: the user gets the command, and where to type it. */
+  const takeUpdate = () => {
+    const command = state?.update?.command;
+    if (!command) return;
+    const where = 'dans le terminal du cockpit, après Ctrl+C. Les agents lancés ici s’arrêtent avec lui';
+    void navigator.clipboard.writeText(command).then(
+      () => setNotice({ text: `Commande copiée. Colle-la ${where}.`, aside: true }),
+      () => setNotice({ text: `Tape « ${command} » ${where}.`, aside: true }),
+    );
+  };
   /** A setting changed from the page: its failure is said, like any other. */
   const set = (change: () => Promise<unknown>) => void attempt(async () => void (await change()));
   const loading = useLasting(!state, SLOW);
@@ -332,6 +410,8 @@ export function App() {
         onSharing={() => set(() => api.sharing(!state?.sharing))}
         onShortcuts={() => setHelping(true)}
         commit={state?.commit}
+        update={state?.update?.commit}
+        onUpdate={takeUpdate}
         suggestions={state?.suggestions ?? false}
         onSuggestions={() => void passOnSuggestions(!state?.suggestions)}
         standing={state?.standing ?? false}

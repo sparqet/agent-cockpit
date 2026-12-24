@@ -11,6 +11,7 @@ import { CodexSource } from './sources/codex/source.ts';
 import type { Source } from './sources/source.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
+import { watchUpdates } from './update.ts';
 import { codeCommit, codeVersion } from './version.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('../../dist', import.meta.url));
@@ -83,12 +84,14 @@ export async function startCockpit(): Promise<Cockpit> {
 
   void actions.refreshAgents();
   void actions.readUserHooks();
+  const stopUpdates = config.value.updates ? watchUpdates((update) => hub.setMeta({ update })) : undefined;
   for (const source of sources) {
     source.start(hub).catch((error: unknown) => console.error(`[cockpit] ${source.agent}:`, error));
   }
   return {
     url: cockpitUrl(config),
     stop: async () => {
+      stopUpdates?.();
       for (const source of sources) source.stop();
       terminals.closeAll();
       actions.stopScribe();

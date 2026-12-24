@@ -6,8 +6,20 @@ const GROUPS: { title: string; keys: [string[], string][] }[] = [
     keys: [
       [['N'], 'Lancer un nouvel agent'],
       [['/'], 'Chercher une session'],
-      [['Échap'], 'Fermer ce qui est ouvert, ou vider la recherche'],
+      [['Échap'], 'Fermer ce qui est ouvert, vider la recherche, quitter une zone'],
       [['?'], 'Afficher cette aide'],
+    ],
+  },
+  {
+    title: 'Sur le mur',
+    keys: [
+      [['J'], 'Aller à la tuile suivante'],
+      [['K'], 'Revenir à la tuile précédente'],
+      [['←', '↑', '→', '↓'], 'Passer d’une tuile à sa voisine'],
+      [['Entrée'], 'Agrandir la tuile'],
+      [['R'], 'Écrire dans la tuile'],
+      [['P'], 'Épingler ou détacher'],
+      [['T'], 'Terminée : la ranger'],
     ],
   },
   {
