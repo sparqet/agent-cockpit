@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Agent, Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { AgentLogo } from './agent-logo.tsx';
 
 interface Props {
   agents: Agent[];
@@ -65,6 +66,7 @@ export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
               className={`${id === agentId ? 'on' : ''} ${installed ? '' : 'missing'}`}
               onClick={() => setAgentId(id)}
             >
+              <AgentLogo id={id} name={name} size={16} />
               {name}
             </button>
           ))}

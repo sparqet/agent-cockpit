@@ -14,7 +14,7 @@ const SCHEMA = `
 `;
 
 /** Bump when a reducer changes: histories are read again from the start. */
-const HISTORY_VERSION = 2;
+const HISTORY_VERSION = 3;
 
 /** What the user decided about a session's window. */
 export interface Marks {

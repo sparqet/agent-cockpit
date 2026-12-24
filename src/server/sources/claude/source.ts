@@ -1,7 +1,8 @@
 import type { ChatPage, PlanUsage, Status, SubAgent, Task } from '../../../shared/types.ts';
 import type { Store } from '../../store.ts';
 import { HistoryIndex } from '../history-index.ts';
-import type { History } from '../history.ts';
+import { hasUnfinished, type History } from '../history.ts';
+import { suggestReplies } from '../replies.ts';
 import { sessionKey, type Observed, type Sink, type Source } from '../source.ts';
 import { DesktopMetadata, type DesktopSession } from './desktop.ts';
 import { LiveSessions, type LiveSession } from './live.ts';
@@ -26,27 +27,31 @@ const WAITING: Record<string, string> = {
   'sandbox request': 'Attend une autorisation réseau',
 };
 
-/** Status of a session, from the most to the least authoritative evidence. */
-export function judge({ history, desktop, live }: Facts): { status: Status; reason?: string } {
+/** State of a session, from the most to the least authoritative evidence. */
+export function judge({ history, desktop, live }: Facts): { status: Status; headline?: string } {
   if (live?.status === 'waiting') {
-    const reason = history?.question?.text ?? WAITING[live.waitingFor ?? ''] ?? 'Attend ton intervention';
-    return { status: 'attention', reason };
+    const waiting = WAITING[live.waitingFor ?? ''] ?? 'Attend ton intervention';
+    return { status: 'attention', headline: history?.prompt?.text ?? waiting };
   }
-  if (live?.status === 'busy') return { status: 'working' };
+  const said = history?.said;
+  if (live?.status === 'busy') return { status: 'working', headline: said };
 
   const lastAt = Math.max(history?.lastAt ?? 0, desktop?.lastActivityAt ?? 0);
   const recentError = (desktop?.errorAt ?? 0) >= lastAt - 60_000 ? desktop?.error : undefined;
   const error =
     history?.error ?? recentError ?? (live?.state === 'failed' ? 'La session a échoué' : undefined);
-  if (error) return { status: 'error', reason: error };
+  if (error) return { status: 'error', headline: error };
 
   const summary = desktop?.summary;
+  const question = history?.question ?? desktop?.ask;
   if (summary?.category === 'blocked') {
-    return { status: 'attention', reason: summary.action || desktop?.ask || summary.detail };
+    return { status: 'attention', headline: question ?? (summary.action || said) };
   }
-  if (summary) return { status: 'done', reason: summary.detail || undefined };
-  if (history?.turn === 'agent') return { status: 'idle', reason: 'Interrompue avant la fin' };
-  if (history?.mission) return { status: 'done' };
+  if (summary) return { status: 'done', headline: question ?? said ?? summary.detail };
+  if (history?.turn === 'agent') return { status: 'idle', headline: 'Interrompue avant la fin' };
+  if (history?.mission) {
+    return { status: history.proposed?.length ? 'attention' : 'done', headline: question ?? said };
+  }
   return { status: live ? 'idle' : 'unknown' };
 }
 
@@ -72,7 +77,8 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
   const { history, desktop, live } = facts;
   if (!desktop && !live && isHelperRun(history)) return undefined;
   if (desktop?.archived && !live) return undefined;
-  const { status, reason } = judge(facts);
+  const { status, headline } = judge(facts);
+  const tasks = settleTasks(history?.tasks ?? [], status);
   const running = live !== undefined && live.status !== 'unknown';
   const pullRequests = [...(desktop?.pullRequests ?? [])];
   for (const pr of history?.pullRequests ?? []) {
@@ -87,12 +93,22 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
     branch: desktop?.branch ?? history?.branch,
     model: history?.model ?? desktop?.model,
     status,
-    reason,
+    headline,
+    doing: status === 'working' ? history?.doing : undefined,
+    // A prompt is answered with its own choices, not with a message.
+    replies:
+      live?.status === 'waiting'
+        ? []
+        : suggestReplies({
+            status,
+            proposed: history?.proposed,
+            question: history?.question,
+            unfinished: history?.turn === 'agent' || hasUnfinished(tasks),
+          }),
     live: running,
     startedAt: history?.startedAt ?? desktop?.createdAt,
     lastAt: Math.max(history?.lastAt ?? 0, desktop?.lastActivityAt ?? 0),
-    tasks: settleTasks(history?.tasks ?? [], status),
-    feed: history?.feed,
+    tasks,
     subAgents: settleSubAgents(history?.subAgents ?? [], running),
     pullRequests,
     reach: !running ? 'resume' : live.status === 'idle' ? 'copy' : 'none',

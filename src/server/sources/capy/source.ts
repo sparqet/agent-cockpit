@@ -1,6 +1,7 @@
-import type { ChatPage, FeedItem, Status } from '../../../shared/types.ts';
+import type { ChatPage, Status } from '../../../shared/types.ts';
 import { McpToolbox } from '../../lib/mcp.ts';
-import { oneLine, plain } from '../../lib/redact.ts';
+import { headline } from '../../lib/redact.ts';
+import { closingQuestion, suggestReplies } from '../replies.ts';
 import { sessionKey, type Observed, type Sink, type Source } from '../source.ts';
 import { parseMessages, parseProjects, parseThreads, type CapyThread } from './parse.ts';
 
@@ -8,7 +9,7 @@ const AGENT = 'capy';
 const WATCHED = 45_000;
 const UNATTENDED = 5 * 60_000;
 /** Threads whose latest messages are fetched at each refresh, to keep requests few. */
-const MAX_FEEDS = 12;
+const MAX_READS = 12;
 const STATUSES: Record<string, Status> = {
   working: 'working',
   waiting: 'working',
@@ -16,12 +17,13 @@ const STATUSES: Record<string, Status> = {
   idle: 'done',
 };
 
-export function observeCapy(thread: CapyThread, repo?: string, feed: FeedItem[] = []): Observed {
+export function observeCapy(thread: CapyThread, repo?: string, lastMessage = ''): Observed {
   const status = thread.needsUser ? 'attention' : (STATUSES[thread.status] ?? 'unknown');
-  const reason = {
+  const question = thread.question ?? closingQuestion(lastMessage);
+  const fallback = {
     attention: 'Capy attend ta réponse',
     error: 'Le fil s’est terminé en erreur',
-    working: thread.status === 'waiting' ? 'En pause, reprend tout seul' : undefined,
+    working: thread.status === 'waiting' ? 'En pause, reprend tout seul' : 'Au travail',
   }[status as string];
   return {
     agent: AGENT,
@@ -30,22 +32,13 @@ export function observeCapy(thread: CapyThread, repo?: string, feed: FeedItem[] 
     repo,
     model: thread.model,
     status,
-    reason: thread.question ?? reason,
+    headline: (status !== 'working' && question) || headline(lastMessage) || fallback,
+    replies: suggestReplies({ status, question, unfinished: false }),
     live: status === 'working',
     lastAt: thread.lastActivityAt,
-    feed,
     reach: 'remote',
     canInterrupt: status === 'working',
   };
-}
-
-function toFeed(page: ChatPage): FeedItem[] {
-  const feed = page.items.flatMap(({ role, text, tool, at = 0 }): FeedItem[] => {
-    // An action without a description only repeats the name of its tool.
-    const line = tool ? (tool.input ? tool.summary : undefined) : plain(text ?? '');
-    return line && line !== 'Waiting' && role !== 'notice' ? [{ role, text: oneLine(line, 320), at }] : [];
-  });
-  return feed.slice(-8);
 }
 
 /**
@@ -56,7 +49,7 @@ export class CapySource implements Source {
   readonly agent = AGENT;
   readonly #tools: McpToolbox;
   readonly #isWatched: () => boolean;
-  readonly #feeds = new Map<string, { at: number; feed: FeedItem[] }>();
+  readonly #lastMessages = new Map<string, { at: number; text?: string }>();
   #sink?: Sink;
   #repos = new Map<string, string>();
   #timer?: NodeJS.Timeout;
@@ -89,13 +82,12 @@ export class CapySource implements Source {
       const threads = parseThreads(await this.#tools.call('capy_threads', { limit: 40 }));
       for (const thread of threads) this.#report(thread);
       const changed = threads
-        .filter((thread) => this.#feeds.get(thread.id)?.at !== thread.lastActivityAt)
+        .filter((thread) => this.#lastMessages.get(thread.id)?.at !== thread.lastActivityAt)
         .toSorted((a, b) => Number(b.status !== 'idle') - Number(a.status !== 'idle'));
-      for (const thread of changed.slice(0, MAX_FEEDS)) {
-        this.#feeds.set(thread.id, {
-          at: thread.lastActivityAt,
-          feed: toFeed(await this.messages(thread.id, undefined, 20)),
-        });
+      for (const thread of changed.slice(0, MAX_READS)) {
+        const { items } = await this.messages(thread.id, undefined, 25);
+        const text = items.findLast((item) => item.role === 'agent')?.text;
+        this.#lastMessages.set(thread.id, { at: thread.lastActivityAt, text });
         this.#report(thread);
         this.#sink?.messages(sessionKey(AGENT, thread.id));
       }
@@ -120,6 +112,6 @@ export class CapySource implements Source {
 
   #report(thread: CapyThread): void {
     const repo = this.#repos.get(thread.projectId ?? '');
-    this.#sink?.upsert(observeCapy(thread, repo, this.#feeds.get(thread.id)?.feed));
+    this.#sink?.upsert(observeCapy(thread, repo, this.#lastMessages.get(thread.id)?.text));
   }
 }

@@ -39,3 +39,10 @@ export function plain(markdown: string): string {
     .replace(/^\s*[-*]\s+/gm, '• ')
     .replace(/(\*\*|__|`)/g, '');
 }
+
+/** First sentence of a message, which is where agents say what matters. */
+export function headline(markdown: string): string {
+  const text = oneLine(plain(markdown).replace(/^\s*•\s+/, ''), 400);
+  const sentence = /^.{25,}?[.!?…](?=\s|$)/.exec(text)?.[0] ?? text;
+  return clip(sentence, 200);
+}

@@ -14,6 +14,9 @@ const REPORT_EVERY = 400;
 const QUIET = 4000;
 /** An agent that stops this early failed to start: its window stays so that the reason can be read. */
 const FAILED_START = 8000;
+/** Start of Claude Code's prompt line, and of the example it holds in a new conversation. */
+const PROMPT = '❯';
+const EXAMPLE = /^Try "/;
 /** What Claude Code writes under its prompt while it listens. */
 const LISTENING = /● REC|listening…/;
 
@@ -115,6 +118,26 @@ export class AgentTerminal {
       if (/[\p{L}\p{N}]/u.test(line)) lines.unshift(redact(line));
     }
     return lines;
+  }
+
+  /**
+   * Message Claude Code proposes in its empty prompt, shown dimmed. The example it shows in a new
+   * conversation is left out.
+   */
+  suggestion(): string | undefined {
+    const buffer = this.#screen.buffer.active;
+    for (let row = buffer.length - 1; row >= buffer.baseY; row--) {
+      const line = buffer.getLine(row);
+      if (line?.getCell(0)?.getChars() !== PROMPT || !line.getCell(2)?.isDim()) continue;
+      let text = line.translateToString(true).slice(2);
+      for (let next = row + 1; next < buffer.length; next++) {
+        const more = buffer.getLine(next);
+        if (!more?.getCell(2)?.isDim()) break;
+        text += ` ${more.translateToString(true).trim()}`;
+      }
+      return EXAMPLE.test(text) ? undefined : redact(text.trim());
+    }
+    return undefined;
   }
 
   kill(): void {

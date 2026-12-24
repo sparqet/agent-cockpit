@@ -24,7 +24,8 @@ interface Demo {
   helper?: string;
   request: string;
   feed: (string | { does: string })[];
-  ends?: boolean;
+  /** How the turn ends: a summary, and maybe a question with its prepared answers. */
+  end?: { recap: string; ask?: string; answers?: string[] };
 }
 
 const DEMOS: Demo[] = [
@@ -81,17 +82,6 @@ const DEMOS: Demo[] = [
     ],
   },
   {
-    title: 'Flaky checkout test',
-    project: 'web-app',
-    status: 'busy',
-    request: 'The checkout test fails once in ten runs. Find out why.',
-    feed: [
-      { does: 'Run the test 50 times' },
-      'It fails when the clock passes midnight UTC during the run.',
-      { does: 'src/checkout/schedule.ts' },
-    ],
-  },
-  {
     title: 'Upgrade to Node 24',
     project: 'infra',
     status: 'idle',
@@ -101,16 +91,26 @@ const DEMOS: Demo[] = [
       { does: 'Watch the staging deployment' },
       'Staging runs on Node 24, all health checks are green. The PR is ready to merge.',
     ],
-    ends: true,
+    end: {
+      recap: 'Staging runs on Node 24 and is healthy.',
+      ask: 'Staging runs on Node 24. Merge the PR?',
+      answers: ['Yes, merge it', 'Wait until Monday'],
+    },
   },
   {
     title: 'Release notes 4.2',
     project: 'docs',
     request: 'Write the release notes from the merged pull requests.',
     feed: ['Release notes written from 31 pull requests, grouped by feature.'],
-    ends: true,
+    end: { recap: 'Release notes written from 31 pull requests.' },
   },
 ];
+
+const wrapUp = ({ recap, ask, answers = [] }: NonNullable<Demo['end']>) => ({
+  recap,
+  ask,
+  actions: answers.map((label) => ({ label })),
+});
 
 const running: object[] = [];
 DEMOS.forEach((demo, index) => {
@@ -134,12 +134,28 @@ DEMOS.forEach((demo, index) => {
       answered(
         minute++,
         [typeof item === 'string' ? text(item) : tool(`t${minute}`, 'Bash', { description: item.does })],
-        demo.ends ? 'end_turn' : null,
+        null,
       ),
     ),
+    ...(demo.end ? [answered(minute++, [tool('end', 'mcp__ccd_turn__wrap_up', wrapUp(demo.end))])] : []),
   ]);
   running.push({ sessionId: id, status: demo.status ?? 'idle', cwd, waitingFor: 'permission prompt' });
 });
+const codexLine = (type: string, payload: object) =>
+  `${JSON.stringify({ type, timestamp: new Date().toISOString(), payload })}\n`;
+const codexMessage = (role: string, value: string) =>
+  codexLine('response_item', { type: 'message', role, content: [{ type: 'input_text', text: value }] });
+writeFileSync(
+  join(
+    world.folder('codex/sessions/2026/01/02'),
+    'rollout-2026-01-02T10-00-00-00000009-0000-4000-8000-000000000000.jsonl',
+  ),
+  codexLine('session_meta', { cwd: world.folder('home/web-app') }) +
+    codexMessage('user', 'Find the flaky checkout test') +
+    codexLine('event_msg', { type: 'task_started' }) +
+    codexMessage('assistant', 'It fails when the clock passes midnight UTC during the run.'),
+);
+
 running.forEach((session, index) =>
   writeFileSync(join(world.folder('fake/running'), `demo-${index}.json`), JSON.stringify(session)),
 );

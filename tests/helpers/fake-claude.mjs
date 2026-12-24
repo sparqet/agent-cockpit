@@ -31,7 +31,11 @@ if (args[0] === 'auth') {
   process.stdin.on('data', (data) => {
     if (data.toString() === ' ') {
       recording = !recording;
-      console.log(recording ? '● REC · tap to send' : '\u001b[2J\u001b[Hsent by voice');
+      console.log(
+        recording
+          ? '● REC · tap to send'
+          : '\u001b[2J\u001b[Hsent by voice\n❯ \u001b[2mNow run the tests\u001b[0m',
+      );
     } else {
       appendFileSync(join(home, 'typed.txt'), data);
     }

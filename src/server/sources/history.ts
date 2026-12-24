@@ -1,5 +1,6 @@
-import type { FeedItem, PullRequest, SubAgent, Task } from '../../shared/types.ts';
-import { oneLine, plain } from '../lib/redact.ts';
+import type { PullRequest, SubAgent, Task } from '../../shared/types.ts';
+import { headline, oneLine } from '../lib/redact.ts';
+import { closingQuestion } from './replies.ts';
 
 /** Summary of a conversation file, built line by line and stored between two runs. */
 export interface History {
@@ -9,6 +10,7 @@ export interface History {
   cwd?: string;
   branch?: string;
   title?: string;
+  /** Last request of the user. */
   mission?: string;
   model?: string;
   startedAt?: number;
@@ -16,29 +18,27 @@ export interface History {
   /** Who acts next, judging from the last line. */
   turn: 'agent' | 'user';
   error?: string;
-  question?: { id: string; text: string };
+  /** Question that blocks the agent until it is answered. */
+  prompt?: { id: string; text: string };
+  /** Last thing the agent said, in one sentence. */
+  said?: string;
+  /** Last action it described. */
+  doing?: string;
+  /** Question its last message ends with. */
+  question?: string;
+  /** Answers it proposed; set, even empty, once it has summed up its turn. */
+  proposed?: string[];
   tasks: Task[];
   /** Ids given to `tasks` by agents that update them one by one. */
   taskIds: string[];
-  feed: FeedItem[];
   subAgents: SubAgent[];
   pullRequests: PullRequest[];
 }
 
-const MAX_FEED = 8;
 const MAX_SUB_AGENTS = 40;
 
 export function emptyHistory(id: string): History {
-  return {
-    id,
-    lastAt: 0,
-    turn: 'user',
-    tasks: [],
-    taskIds: [],
-    feed: [],
-    subAgents: [],
-    pullRequests: [],
-  };
+  return { id, lastAt: 0, turn: 'user', tasks: [], taskIds: [], subAgents: [], pullRequests: [] };
 }
 
 export function touch(history: History, at: number): void {
@@ -46,11 +46,11 @@ export function touch(history: History, at: number): void {
   history.lastAt = Math.max(history.lastAt, at);
 }
 
-export function pushFeed(history: History, role: FeedItem['role'], text: string, at: number): void {
-  const line = oneLine(role === 'agent' ? plain(text) : text, 320);
-  if (line === '') return;
-  history.feed.push({ role, text: line, at });
-  if (history.feed.length > MAX_FEED) history.feed.shift();
+export function agentSaid(history: History, text: string): void {
+  // The summary of a turn says it better than the full answer written after it.
+  if (text.trim() === '' || history.proposed) return;
+  history.said = headline(text);
+  history.question = closingQuestion(text);
 }
 
 export function pushSubAgent(history: History, agent: SubAgent): void {
@@ -58,14 +58,21 @@ export function pushSubAgent(history: History, agent: SubAgent): void {
   if (history.subAgents.length > MAX_SUB_AGENTS) history.subAgents.shift();
 }
 
-/** Starts a new request: a finished plan belongs to the previous one. */
-export function newMission(history: History, text: string, at: number): void {
+/** Starts a new request: what was said and proposed before belongs to the previous one. */
+export function newMission(history: History, text: string): void {
   history.mission = oneLine(text, 280);
-  history.question = undefined;
+  history.prompt = undefined;
   history.error = undefined;
+  history.said = undefined;
+  history.doing = undefined;
+  history.question = undefined;
+  history.proposed = undefined;
   if (history.tasks.every((task) => task.status === 'completed')) {
     history.tasks = [];
     history.taskIds = [];
   }
-  pushFeed(history, 'user', text, at);
+}
+
+export function hasUnfinished(tasks: Task[]): boolean {
+  return tasks.some((task) => task.status !== 'completed');
 }

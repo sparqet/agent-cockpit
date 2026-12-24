@@ -7,13 +7,6 @@ export interface Task {
   status: 'pending' | 'in_progress' | 'completed';
 }
 
-/** One line of what an agent is doing, as shown in its window. */
-export interface FeedItem {
-  role: 'user' | 'agent' | 'tool';
-  text: string;
-  at: number;
-}
-
 export interface SubAgent {
   id: string;
   title: string;
@@ -50,14 +43,17 @@ export interface Session {
   branch?: string;
   model?: string;
   status: Status;
-  /** Why the session is in this state, in a few words. */
-  reason?: string;
+  /** The one sentence to read: what it needs, what it says, or how it ended. */
+  headline?: string;
+  /** What it is doing at this moment, when it describes its actions. */
+  doing?: string;
+  /** Messages ready to send, the best one first. */
+  replies: string[];
   /** Whether a process holds the session right now. */
   live: boolean;
   startedAt?: number;
   lastAt: number;
   tasks: Task[];
-  feed: FeedItem[];
   subAgents: SubAgent[];
   pullRequests: PullRequest[];
   reach: Reach;

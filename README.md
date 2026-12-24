@@ -5,17 +5,19 @@
 **A wall of small live windows, one per AI coding agent.**<br>
 See each one move forward, talk to it, enlarge it with a click.
 
-![The wall: six agents, one waiting for an answer, three at work, two done](docs/wall.jpg)
+![The wall: two agents waiting for an answer, three at work, one done](docs/wall.jpg)
 
 </div>
 
 Running several agents at once means switching between windows to find out which one is done and which
 one is stuck. Agent Cockpit puts them all on one local page, the ones that need you first.
 
-- **Real progress.** The steps each agent declared, its latest messages and actions, as they happen.
-  No invented percentage.
-- **Talk to any window.** Type in it, or press the microphone to use Claude Code's own dictation.
-- **Enlarge.** The whole conversation, or the agent's real terminal.
+- **One glance per window.** The agent's logo, its progress through the steps it declared, and one sentence:
+  what it is doing, what it asks, or how it ended. No invented percentage.
+- **Answers ready to send.** The agent's proposed replies wait in the box: <kbd>Tab</kbd> takes one,
+  <kbd>Tab</kbd> again the next, <kbd>Enter</kbd> sends it.
+- **Your voice.** The microphone uses Claude Code's own dictation.
+- **Enlarge.** Click a window for the whole conversation, or the agent's real terminal.
 - **Any agent.** Claude, Codex, Gemini, Amp, OpenCode, Copilot, Cursor, Capy, or any command you add.
 - **No extra cost.** Watching reads local files: no model is called, no token is spent.
 - **Your subscription only.** Claude never starts from here with a billed API key.
@@ -64,10 +66,17 @@ your password or your tokens.
 Two programs writing the same conversation lose messages. The cockpit therefore never types into a session
 that Claude Desktop or another terminal holds:
 
-- **at rest there:** your message continues it in a copy, in a new window;
+- **at rest there:** your message continues it in a copy, which takes its place on the wall;
 - **at work there:** the window shows its progress, and **Ouvrir** brings you to it.
 
 Sessions started from the cockpit have no such limit.
+
+### Where ready answers come from
+
+The cockpit asks no model. It shows, in this order: the message Claude Code suggests in its own terminal, the
+answers Claude prepared when it ended its turn in Claude Desktop, then a plain "Oui, vas-y", "Continue" or
+"Réessaie" when only one fits. Claude Code's suggestions count slightly toward your plan, as in any terminal;
+its `promptSuggestionEnabled` setting turns them off.
 
 ### Limits
 
@@ -93,7 +102,7 @@ Sessions started from the cockpit have no such limit.
 Claude Code dictates in the language it answers in. When you have not chosen one, the cockpit sets it for its
 own windows; your Claude settings are not modified.
 
-Shortcuts: <kbd>N</kbd> new agent, <kbd>/</kbd> search, <kbd>Esc</kbd> close.
+Shortcuts: <kbd>Tab</kbd> ready answer, <kbd>N</kbd> new agent, <kbd>/</kbd> search, <kbd>Esc</kbd> close.
 
 ## Privacy and safety
 
@@ -133,3 +142,5 @@ npm run check        # types, lint, format, tests
 ```
 
 Tests use a stand-in for Claude Code: they need no account and no network.
+
+Logos belong to their owners. Most come from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT).

@@ -6,7 +6,7 @@ import { TopBar } from './components/top-bar.tsx';
 import { api } from './lib/api.ts';
 import { useCockpit } from './lib/cockpit.ts';
 import { useNow, useStored } from './lib/hooks.ts';
-import { arrange, FILTERS, isCurrent, matches, type Filter } from './lib/wall.ts';
+import { arrange, FILTERS, inSections, isCurrent, matches, type Filter } from './lib/wall.ts';
 
 const ERROR_SHOWN = 7000;
 const FRESH_SHOWN = 2500;
@@ -144,19 +144,26 @@ export function App() {
           Première lecture de tes conversations : {state.reading.done} sur {state.reading.total}
         </div>
       )}
-      <div className="wall">
-        {shown.map((session) => (
-          <Tile
-            key={session.key}
-            session={session}
-            agentName={nameOf(session.agent)}
-            now={now}
-            fresh={session.key === fresh}
-            attempt={attempt}
-            onExpand={() => setFocused(session.key)}
-          />
-        ))}
-      </div>
+      {inSections(shown).map(({ name, title, sessions: group }) => (
+        <section key={name} className={`section is-${name}`}>
+          <h1>
+            {title} <b>{group.length}</b>
+          </h1>
+          <div className="wall">
+            {group.map((session) => (
+              <Tile
+                key={session.key}
+                session={session}
+                agentName={nameOf(session.agent)}
+                now={now}
+                fresh={session.key === fresh}
+                attempt={attempt}
+                onExpand={() => setFocused(session.key)}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
       {state && shown.length === 0 && <p className="empty">Aucune fenêtre ici.</p>}
       {(all || older > 0) && search === '' && (
         <button className="soft more" onClick={() => setAll(!all)}>

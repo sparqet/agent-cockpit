@@ -2,10 +2,11 @@ import { ExternalLink, GitBranch, GitPullRequest, Minimize2, Power } from 'lucid
 import { useEffect, useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { AgentLogo } from './agent-logo.tsx';
 import { Composer } from './composer.tsx';
 import { Conversation } from './conversation.tsx';
 import { TaskList } from './progress.tsx';
-import { StatusBadge } from './status.tsx';
+import { StatusIcon } from './status.tsx';
 import { Terminal } from './terminal.tsx';
 
 interface Props {
@@ -18,7 +19,7 @@ interface Props {
 /** A window, enlarged. */
 export function Focus({ session, agentName, attempt, onClose }: Props) {
   const { terminal, tasks, subAgents, pullRequests } = session;
-  const hasHistory = session.mission !== undefined || session.feed.length > 0;
+  const hasHistory = session.mission !== undefined || !terminal;
   const [choice, setChoice] = useState<'conversation' | 'terminal'>();
   // A prompt can only be answered in the terminal, so that is what opens then.
   const [wantsTerminal] = useState(session.status === 'attention' || session.reach === 'terminal');
@@ -39,7 +40,8 @@ export function Focus({ session, agentName, attempt, onClose }: Props) {
     <div className="backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <section className={`focus is-${session.status}`} role="dialog" aria-label={session.title}>
         <header>
-          <StatusBadge status={session.status} />
+          <AgentLogo id={session.agent} name={agentName} size={20} />
+          <StatusIcon status={session.status} />
           <h1 title={session.title}>{session.title}</h1>
           {terminal && hasHistory && (
             <nav className="switch">
@@ -83,12 +85,6 @@ export function Focus({ session, agentName, attempt, onClose }: Props) {
             )}
           </main>
           <aside>
-            {session.reason && (
-              <div>
-                <h3>État</h3>
-                <p>{session.reason}</p>
-              </div>
-            )}
             {tasks.length > 0 && (
               <div>
                 <h3>Étapes</h3>

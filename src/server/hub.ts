@@ -163,7 +163,7 @@ function buildSession(
   if (!agent) return undefined;
   const isClaude = agent === 'claude';
   // Without a readable history, or before it exists, the screen itself shows what is going on.
-  const following = observed?.live === true && (observed.feed?.length ?? 0) > 0;
+  const following = observed?.live === true && observed.mission !== undefined;
   const cwd = observed?.cwd ?? terminal?.cwd;
   const lastAt = observed?.lastAt || terminal?.startedAt || 0;
   const session: Session = {
@@ -177,12 +177,13 @@ function buildSession(
     branch: observed?.branch,
     model: observed?.model,
     status: observed?.status ?? 'unknown',
-    reason: observed?.reason,
+    headline: observed?.headline,
+    doing: observed?.doing,
+    replies: observed?.replies ?? [],
     live: observed?.live ?? terminal !== undefined,
     startedAt: observed?.startedAt ?? terminal?.startedAt,
     lastAt,
     tasks: observed?.tasks ?? [],
-    feed: observed?.feed ?? [],
     subAgents: observed?.subAgents ?? [],
     pullRequests: observed?.pullRequests ?? [],
     reach: observed?.reach ?? 'none',
@@ -201,12 +202,13 @@ function buildSession(
       listening: terminal.listening,
       screen: following && !terminal.listening ? undefined : terminal.lines(),
     };
+    const suggestion = claudeReady && session.status !== 'working' ? terminal.suggestion() : undefined;
+    if (suggestion) session.replies = [suggestion, ...session.replies];
     if (terminal.failed) {
       session.status = 'error';
-      session.reason = 'L’agent n’a pas pu démarrer';
+      session.headline = 'L’agent n’a pas pu démarrer';
     } else if (!observed?.live) {
       session.status = terminal.active ? 'working' : 'idle';
-      session.reason = terminal.active ? undefined : 'Au repos dans son terminal';
       session.lastAt = Math.max(lastAt, Math.floor(terminal.lastOutput / 10_000) * 10_000);
     }
   }

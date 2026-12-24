@@ -1,7 +1,8 @@
+import { basename } from 'node:path';
 import type { Task } from '../../../shared/types.ts';
 import { oneLine } from '../../lib/redact.ts';
 import { asArray, asNumber, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
-import { newMission, pushFeed, pushSubAgent, touch, type History } from '../history.ts';
+import { agentSaid, newMission, pushSubAgent, touch, type History } from '../history.ts';
 
 /** Bookkeeping lines, often large, that say nothing about the work. They start with their type. */
 const SKIPPED = /^\{"type":"(?!custom-title|pr-link|assistant|user|system)[a-z-]+"/;
@@ -30,6 +31,16 @@ export function toolSummary(name: string, input: Json): string {
     'text',
   ].find((candidate) => asString(input[candidate]));
   return oneLine(field ? String(input[field]) : name.replace(/^mcp__/, '').replaceAll('__', ' · '), 160);
+}
+
+/** What an action means to a person; nothing when only its raw command is known. */
+function described(name: string, input: Json): string | undefined {
+  const file = asString(input.file_path);
+  if (file && name === 'Read') return `Lit ${basename(file)}`;
+  if (file) return `Modifie ${basename(file)}`;
+  if (name === 'WebSearch') return `Cherche « ${oneLine(String(input.query), 80)} »`;
+  const description = asString(input.description);
+  return description && oneLine(description, 120);
 }
 
 export function isRelevant(line: Buffer): boolean {
@@ -81,10 +92,25 @@ function updatePlan(history: History, input: Json): void {
   if (started) started.status = 'in_progress';
 }
 
+/** End of a turn in the desktop app: a summary, a question and the answers proposed for it. */
+function wrapUp(history: History, input: Json): void {
+  history.proposed = undefined;
+  agentSaid(history, asString(input.recap) ?? '');
+  history.question = asString(input.ask) && oneLine(String(input.ask), 240);
+  history.proposed = asArray(input.actions).flatMap((item) => {
+    const action = asObject(item);
+    const message = asString(action?.message) ?? asString(action?.label);
+    return message ? [message] : [];
+  });
+}
+
 function toolUse(history: History, id: string, name: string, input: Json): void {
   switch (name) {
     case 'mcp__ccd_turn__update_plan':
       updatePlan(history, input);
+      return;
+    case 'mcp__ccd_turn__wrap_up':
+      wrapUp(history, input);
       return;
     case 'TodoWrite':
       history.tasks = toTasks(asArray(input.todos));
@@ -104,7 +130,7 @@ function toolUse(history: History, id: string, name: string, input: Json): void 
     }
     case 'AskUserQuestion': {
       const question = asString(asObject(asArray(input.questions)[0])?.question);
-      history.question = { id, text: oneLine(question ?? 'Question', 400) };
+      history.prompt = { id, text: oneLine(question ?? 'Question', 400) };
       return;
     }
     case 'Agent':
@@ -121,7 +147,7 @@ function toolUse(history: History, id: string, name: string, input: Json): void 
 function toolResult(history: History, block: Json, entry: Json): void {
   const id = asString(block.tool_use_id);
   if (!id) return;
-  if (history.question?.id === id) history.question = undefined;
+  if (history.prompt?.id === id) history.prompt = undefined;
   const agent = history.subAgents.find((candidate) => candidate.id === id);
   const launched = asString(asObject(entry.toolUseResult)?.status) === 'async_launched';
   if (agent && !launched) agent.status = block.is_error === true ? 'error' : 'done';
@@ -134,7 +160,7 @@ function taskNotification(history: History, text: string): void {
   if (agent) agent.status = /<status>(failed|killed)/.test(text) ? 'error' : 'done';
 }
 
-function assistant(history: History, entry: Json, at: number): void {
+function assistant(history: History, entry: Json): void {
   const message = asObject(entry.message) ?? {};
   if (entry.isApiErrorMessage === true || entry.error !== undefined) {
     history.error = oneLine(contentText(message.content) || String(entry.error), 300);
@@ -146,16 +172,17 @@ function assistant(history: History, entry: Json, at: number): void {
   history.turn = message.stop_reason === 'end_turn' ? 'user' : 'agent';
   for (const item of asArray(message.content)) {
     const block = asObject(item);
-    if (block?.type === 'text') pushFeed(history, 'agent', asString(block.text) ?? '', at);
+    if (block?.type === 'text') agentSaid(history, asString(block.text) ?? '');
     if (block?.type !== 'tool_use') continue;
     const input = asObject(block.input) ?? {};
     const name = String(block.name);
-    if (!SILENT_TOOLS.has(name)) pushFeed(history, 'tool', toolSummary(name, input), at);
+    if (!name.endsWith('__wrap_up')) history.proposed = undefined;
+    history.doing = described(name, input) ?? history.doing;
     toolUse(history, String(block.id), name, input);
   }
 }
 
-function user(history: History, entry: Json, at: number): void {
+function user(history: History, entry: Json): void {
   const content = asObject(entry.message)?.content;
   for (const item of asArray(content)) {
     const block = asObject(item);
@@ -165,7 +192,7 @@ function user(history: History, entry: Json, at: number): void {
   if (raw.includes('<task-notification>')) taskNotification(history, raw);
   history.turn = raw.startsWith('[Request interrupted') ? 'user' : 'agent';
   const text = humanText(entry);
-  if (text) newMission(history, text, at);
+  if (text) newMission(history, text);
 }
 
 /** Folds one line of a Claude Code transcript into the summary of its session. */
@@ -192,6 +219,6 @@ export function reduceClaude(history: History, entry: Json): void {
   history.branch = asString(entry.gitBranch) ?? history.branch;
   if (typeof entry.entrypoint === 'string') history.headless = entry.entrypoint.startsWith('sdk');
   touch(history, at);
-  if (entry.type === 'assistant') assistant(history, entry, at);
-  else user(history, entry, at);
+  if (entry.type === 'assistant') assistant(history, entry);
+  else user(history, entry);
 }

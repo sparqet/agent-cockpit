@@ -9,7 +9,7 @@ const SCRIPT = [
 
 /** Tells the user, through macOS, that a session needs them. */
 export function notify(session: Session): void {
-  const text = session.reason ?? 'Regarde dans le cockpit';
+  const text = session.headline ?? 'Regarde dans le cockpit';
   const title = session.status === 'error' ? 'Un agent est bloqué' : 'Un agent t’attend';
   void run('osascript', [...SCRIPT.flatMap((line) => ['-e', line]), text, title, session.title]);
 }

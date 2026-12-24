@@ -1,12 +1,14 @@
-import { Bot, Maximize2, Pin, X } from 'lucide-react';
+import { Maximize2, Pin, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { ago } from '../lib/wall.ts';
+import { AgentLogo } from './agent-logo.tsx';
 import { Composer } from './composer.tsx';
-import { Feed } from './feed.tsx';
 import { Progress } from './progress.tsx';
-import { StatusBadge } from './status.tsx';
+import { StatusIcon } from './status.tsx';
+
+const SCREEN_LINES = 4;
 
 interface Props {
   session: Session;
@@ -18,10 +20,27 @@ interface Props {
   onExpand: () => void;
 }
 
-/** One small window: what an agent is doing, how far it got, and a way to talk to it. */
+/** The one thing to read: the step under way, or what the agent says. */
+function Gist({ session }: { session: Session }) {
+  const { status, terminal, headline, doing } = session;
+  const step = session.tasks.find((task) => task.status === 'in_progress')?.title;
+  if (terminal?.screen && !headline) {
+    const lines = terminal.screen.filter((line) => line.trim() !== '').slice(-SCREEN_LINES);
+    return <pre className="screen">{lines.join('\n') || 'Démarrage…'}</pre>;
+  }
+  if (status !== 'working')
+    return <p className="gist">{headline ?? session.mission ?? 'Clique pour lire la conversation'}</p>;
+  const main = step ?? headline ?? session.mission;
+  return (
+    <>
+      <p className="gist">{main ?? 'Au travail'}</p>
+      {doing && doing !== main && <p className="doing">{doing}</p>}
+    </>
+  );
+}
+
+/** One small window: who works, on what, how far it got, and a way to answer. */
 export function Tile({ session, agentName, now, fresh, attempt, onExpand }: Props) {
-  const helpers = session.subAgents.filter((agent) => agent.status === 'running').length;
-  const needsUser = session.status === 'attention' || session.status === 'error';
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     if (fresh) box.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -29,11 +48,8 @@ export function Tile({ session, agentName, now, fresh, attempt, onExpand }: Prop
   return (
     <article ref={box} className={`tile is-${session.status} ${fresh ? 'is-fresh' : ''}`}>
       <header>
-        <StatusBadge status={session.status} />
-        <span className="where">
-          {agentName} · {session.project}
-        </span>
-        <time>{ago(session.lastAt, now)}</time>
+        <AgentLogo id={session.agent} name={agentName} />
+        <h2 title={session.title}>{session.title}</h2>
         <div className="tile-tools">
           <button
             className={`icon ${session.pinned ? 'on' : ''}`}
@@ -49,22 +65,19 @@ export function Tile({ session, agentName, now, fresh, attempt, onExpand }: Prop
           >
             <X size={14} />
           </button>
+          <button className="icon" title="Agrandir" onClick={onExpand}>
+            <Maximize2 size={13} />
+          </button>
         </div>
-        <button className="icon" title="Agrandir" onClick={onExpand}>
-          <Maximize2 size={13} />
-        </button>
+        <StatusIcon status={session.status} />
       </header>
-      <h2 onDoubleClick={onExpand} title={session.title}>
-        {session.title}
-      </h2>
-      <Progress tasks={session.tasks} />
-      {needsUser && session.reason && <p className="reason">{session.reason}</p>}
-      <Feed session={session} />
-      {helpers > 0 && (
-        <p className="helpers">
-          <Bot size={13} /> {helpers} sous-agent{helpers > 1 ? 's' : ''} au travail
+      <div className="tile-body" onClick={onExpand}>
+        <p className="where">
+          {session.project} · {ago(session.lastAt, now)}
         </p>
-      )}
+        <Progress tasks={session.tasks} />
+        <Gist session={session} />
+      </div>
       <Composer session={session} attempt={attempt} onExpand={onExpand} />
     </article>
   );

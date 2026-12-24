@@ -28,10 +28,7 @@ test('codex: reads the request, the actions and the state of the turn', () => {
   for (const entry of ROLLOUT) reduceCodex(history, entry);
   const now = Date.parse('2026-01-02T10:01:00Z');
   assert.equal(history.mission, 'Add a test');
-  assert.deepEqual(
-    history.feed.map((item) => item.text),
-    ['Add a test', 'npm test', 'Added.'],
-  );
+  assert.equal(history.said, 'Added.');
   assert.equal(observeCodex(history, now)?.status, 'working');
   assert.equal(observeCodex(history, now + 3_600_000)?.status, 'idle');
   reduceCodex(history, line('event_msg', { type: 'task_complete' }));
@@ -59,7 +56,8 @@ test('capy: reads threads and what they ask', () => {
   assert.ok(first && second);
   const observed = observeCapy(first, 'team/app');
   assert.equal(observed.status, 'attention');
-  assert.equal(observed.reason, 'Merge now?');
+  assert.equal(observed.headline, 'Merge now?');
+  assert.deepEqual(observed.replies, ['Oui, vas-y']);
   assert.equal(observeCapy(second).status, 'working');
   assert.equal(second.model, undefined);
 });

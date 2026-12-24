@@ -36,6 +36,22 @@ export function arrange(sessions: Session[]): Session[] {
   });
 }
 
+const SECTIONS: { name: string; title: string; holds: (session: Session) => boolean }[] = [
+  { name: 'pinned', title: 'Épinglés', holds: (session) => session.pinned },
+  { name: 'attention', title: 'T’attendent', holds: ({ status }) => FILTERS.attention.includes(status) },
+  { name: 'working', title: 'En cours', holds: ({ status }) => FILTERS.working.includes(status) },
+  { name: 'done', title: 'Terminés', holds: () => true },
+];
+
+/** Splits arranged windows into the groups shown on the wall, without the empty ones. */
+export function inSections(sessions: Session[]) {
+  const groups = Map.groupBy(sessions, (session) => SECTIONS.find(({ holds }) => holds(session))?.name);
+  return SECTIONS.flatMap(({ name, title }) => {
+    const group = groups.get(name);
+    return group ? [{ name, title, sessions: group }] : [];
+  });
+}
+
 export function matches(session: Session, search: string): boolean {
   const text = `${session.title} ${session.mission ?? ''} ${session.project} ${session.agent}`;
   return normalize(text).includes(normalize(search));

@@ -1,5 +1,5 @@
 import { ArrowUp, ExternalLink, Mic, Square, SquareTerminal } from 'lucide-react';
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 
@@ -15,7 +15,8 @@ interface Props {
 export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const { reach, terminal } = session;
+  const box = useRef<HTMLTextAreaElement>(null);
+  const { reach, terminal, replies } = session;
   const listening = terminal?.listening === true;
 
   const perform = async (action: () => Promise<{ key: string }>) => {
@@ -27,7 +28,19 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
   const send = async () => {
     if (text.trim() && !busy && (await perform(() => api.send(session.key, text)))) setText('');
   };
+  // Tab writes the first ready message, then the next one. After the last, it moves on as usual.
+  const nextReply = text === '' ? replies[0] : replies[replies.indexOf(text) + 1 || replies.length];
+  const takeReply = () => {
+    if (!nextReply) return;
+    setText(nextReply);
+    box.current?.focus();
+  };
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Tab' && !event.shiftKey && nextReply) {
+      event.preventDefault();
+      takeReply();
+      return;
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     void send();
@@ -36,9 +49,7 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
   if (reach === 'none' || reach === 'terminal') {
     return (
       <div className="composer is-note">
-        <span>
-          {reach === 'terminal' ? 'Se pilote dans son terminal' : 'Ouverte dans une autre application'}
-        </span>
+        {reach === 'none' && !session.canOpen && <span>Dans une autre application</span>}
         {reach === 'terminal' && (
           <button className="soft" onClick={onExpand}>
             <SquareTerminal size={14} /> Répondre
@@ -52,23 +63,30 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
       </div>
     );
   }
-  const placeholder = listening
-    ? 'Claude t’écoute… appuie encore pour envoyer'
-    : reach === 'copy'
-      ? 'Continuer ici, dans une copie…'
-      : 'Demander quelque chose…';
+  const placeholder = listening ? 'Je t’écoute… appuie encore pour envoyer' : (replies[0] ?? 'Écrire…');
   return (
     <div className={`composer ${listening ? 'is-listening' : ''}`}>
       <textarea
+        ref={box}
         rows={1}
         value={text}
         placeholder={placeholder}
+        title={reach === 'copy' ? 'La suite s’ouvre dans une copie, ici' : undefined}
         aria-label={`Message pour ${session.title}`}
         disabled={busy || listening}
         autoFocus={autoFocus}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
       />
+      {nextReply && !listening && !busy && (
+        <button
+          className="tab-key"
+          title={text ? 'Autre réponse proposée' : 'Prendre cette réponse, puis Entrée pour l’envoyer'}
+          onClick={takeReply}
+        >
+          Tab
+        </button>
+      )}
       {session.canInterrupt && (
         <button
           className="icon"

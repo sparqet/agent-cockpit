@@ -4,7 +4,8 @@ import { clip, oneLine, redact } from '../../lib/redact.ts';
 import { asArray, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
 import type { Store } from '../../store.ts';
 import { HistoryIndex } from '../history-index.ts';
-import { newMission, pushFeed, touch, type History } from '../history.ts';
+import { agentSaid, hasUnfinished, newMission, touch, type History } from '../history.ts';
+import { suggestReplies } from '../replies.ts';
 import { sessionKey, type Observed, type Sink, type Source } from '../source.ts';
 
 const AGENT = 'codex';
@@ -61,12 +62,10 @@ export function reduceCodex(history: History, entry: Json): void {
   } else if (entry.type === 'response_item' && payload.type === 'message') {
     const text = payload.role === 'user' ? typed(payload.content) : contentText(payload.content);
     if (!text || (payload.role !== 'user' && payload.role !== 'assistant')) return;
-    if (payload.role === 'user') newMission(history, text, at);
-    else pushFeed(history, 'agent', text, at);
+    if (payload.role === 'user') newMission(history, text);
+    else agentSaid(history, text);
   } else if (entry.type === 'response_item' && payload.name === 'update_plan') {
     plan(history, payload);
-  } else if (entry.type === 'response_item' && /_call$/.test(String(payload.type))) {
-    pushFeed(history, 'tool', callInput(payload) || String(payload.name), at);
   }
 }
 
@@ -121,7 +120,8 @@ const STALE = 10 * 60_000;
 export function observeCodex(history: History, now = Date.now()): Observed | undefined {
   if (!history.mission) return undefined;
   const working = history.turn === 'agent' && now - history.lastAt < STALE;
-  const finished = history.turn === 'user' && !history.error;
+  const cut = history.turn === 'agent' && !working;
+  const status = history.error ? 'error' : working ? 'working' : cut ? 'idle' : 'done';
   return {
     agent: AGENT,
     id: history.id,
@@ -129,13 +129,17 @@ export function observeCodex(history: History, now = Date.now()): Observed | und
     cwd: history.cwd,
     branch: history.branch,
     model: history.model,
-    status: history.error ? 'error' : working ? 'working' : finished ? 'done' : 'idle',
-    reason: history.error,
+    status,
+    headline: history.error ?? (working ? undefined : history.question) ?? history.said,
+    replies: suggestReplies({
+      status,
+      question: history.question,
+      unfinished: cut || hasUnfinished(history.tasks),
+    }),
     live: working,
     startedAt: history.startedAt,
     lastAt: history.lastAt,
     tasks: history.tasks,
-    feed: history.feed,
     reach: working ? 'none' : 'resume',
   };
 }

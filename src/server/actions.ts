@@ -180,8 +180,11 @@ export class Actions {
       );
     }
     const id = randomUUID();
-    const fork = ['--fork-session', '--session-id', id];
-    return this.#run(program, [...options, ...resume, ...fork, ...first], session.cwd, `claude:${id}`);
+    const fork = ['--fork-session', '--session-id', id, '--name', session.title];
+    const copy = this.#run(program, [...options, ...resume, ...fork, ...first], session.cwd, `claude:${id}`);
+    // The copy takes over; the original comes back if something new happens there.
+    this.#hub.mark(session.key, { hidden: true });
+    return copy;
   }
 
   async #requireSubscription(): Promise<void> {

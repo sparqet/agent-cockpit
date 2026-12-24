@@ -87,6 +87,7 @@ test('continues in a copy when another application holds the session', async () 
   const launch = await waitForLaunch('Continue');
   assert.ok(launch.includes('--fork-session'));
   assert.equal(launch[launch.indexOf('--resume') + 1], HELD);
+  await until(() => session(`claude:${HELD}`).hidden);
 });
 
 test('refuses to touch a session at work elsewhere', async () => {
@@ -108,12 +109,13 @@ test('resumes a free session itself, then types into it', async () => {
   assert.equal(world.typed(), '\u001b[200~two\nlines[A\u001b[201~\r');
 });
 
-test('dictates with the agent’s own voice key', async () => {
+test('dictates with the agent’s own voice key, and passes on the message it suggests next', async () => {
   const key = `claude:${FREE}`;
   assert.equal((await act(FREE, 'dictate')).code, 200);
   await until(() => session(key).terminal?.listening === true);
   assert.equal((await act(FREE, 'dictate')).code, 200);
   await until(() => session(key).terminal?.listening === false);
+  assert.equal(session(key).replies[0], 'Now run the tests');
 });
 
 test('stopping an agent keeps its conversation', async () => {
@@ -137,7 +139,7 @@ test('a hidden window comes back when something new happens', async () => {
   await until(() => session(`claude:${FREE}`).hidden);
   world.transcript('app', FREE, [answered(120, [text('News')])]);
   await until(() => !session(`claude:${FREE}`).hidden);
-  assert.equal(session(`claude:${FREE}`).feed.at(-1)?.text, 'News');
+  assert.equal(session(`claude:${FREE}`).headline, 'News');
 });
 
 async function waitForLaunch(message: string): Promise<string[]> {

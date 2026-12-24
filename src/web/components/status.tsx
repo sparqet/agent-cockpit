@@ -10,12 +10,11 @@ const LOOK: Record<Status, { label: string; icon: typeof Check }> = {
   unknown: { label: 'Inconnu', icon: CircleDashed },
 };
 
-export function StatusBadge({ status }: { status: Status }) {
+export function StatusIcon({ status }: { status: Status }) {
   const { label, icon: Icon } = LOOK[status];
   return (
-    <span className={`status is-${status}`}>
-      <Icon size={13} strokeWidth={2.4} />
-      {label}
+    <span className={`status is-${status}`} role="img" aria-label={label} title={label}>
+      <Icon size={14} strokeWidth={2.4} />
     </span>
   );
 }
