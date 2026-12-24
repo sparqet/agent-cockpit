@@ -204,4 +204,6 @@ npm run check        # types, lint, format, tests
 
 Tests use a stand-in for Claude Code: they need no account and no network.
 
-Logos belong to their owners. Most come from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT).
+Agent Cockpit is an independent project. It is not affiliated with, or endorsed by, Anthropic, OpenAI, Capy or
+any other maker of the agents it shows. Names and logos belong to their owners. Most logos come from
+[Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT).
