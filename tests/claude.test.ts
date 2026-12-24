@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { DesktopSession } from '../src/server/sources/claude/desktop.ts';
+import { parseDesktopSession, parsePlanUsage } from '../src/server/sources/claude/desktop.ts';
+import { parseAgents } from '../src/server/sources/claude/live.ts';
+import { toChat } from '../src/server/sources/claude/messages.ts';
+import { reduceClaude } from '../src/server/sources/claude/reducer.ts';
+import { judge, observeClaude } from '../src/server/sources/claude/source.ts';
+import { emptyHistory } from '../src/server/sources/history.ts';
+import { answered, said, text, tool } from './helpers/world.ts';
+
+const PLAN = 'mcp__ccd_turn__update_plan';
+
+function read(entries: object[]) {
+  const history = emptyHistory('s1');
+  for (const entry of entries) reduceClaude(history, entry as Record<string, unknown>);
+  return history;
+}
+
+const desktop = (patch: Partial<DesktopSession> = {}): DesktopSession => ({
+  id: 's1',
+  lastActivityAt: 0,
+  archived: false,
+  pullRequests: [],
+  ...patch,
+});
+
+test('follows the plan an agent declares, step by step', () => {
+  const items = [
+    { content: 'Read', status: 'in_progress' },
+    { content: 'Write', status: 'pending' },
+    { content: 'Check', status: 'pending' },
+  ];
+  const history = read([
+    said(1, 'Go'),
+    answered(2, [tool('t1', PLAN, { items })], null),
+    answered(3, [tool('t2', PLAN, { advance: true })], null),
+  ]);
+  assert.deepEqual(
+    history.tasks.map((task) => task.status),
+    ['completed', 'in_progress', 'pending'],
+  );
+  assert.equal(history.turn, 'agent');
+});
+
+test('a finished plan is cleared by the next request, an open one is kept', () => {
+  const finished = [tool('t1', 'TodoWrite', { todos: [{ content: 'Read', status: 'completed' }] })];
+  const open = [tool('t1', 'TodoWrite', { todos: [{ content: 'Read', status: 'in_progress' }] })];
+  assert.equal(read([answered(1, finished), said(2, 'Next')]).tasks.length, 0);
+  assert.equal(read([answered(1, open), said(2, 'Next')]).tasks.length, 1);
+});
+
+test('only what a person typed is a request', () => {
+  const history = read([
+    said(1, 'Fix the bug'),
+    said(2, 'injected', { isMeta: true }),
+    said(3, '<system-reminder>context</system-reminder>'),
+    said(4, 'from another session', { origin: { kind: 'peer' } }),
+  ]);
+  assert.equal(history.mission, 'Fix the bug');
+});
+
+test('a question stays open until it is answered', () => {
+  const ask = answered(1, [tool('q1', 'AskUserQuestion', { questions: [{ question: 'Which one?' }] })], null);
+  const answer = {
+    ...said(2, ''),
+    toolUseResult: {},
+    message: { content: [{ type: 'tool_result', tool_use_id: 'q1' }] },
+  };
+  assert.equal(read([ask]).question?.text, 'Which one?');
+  assert.equal(read([ask, answer]).question, undefined);
+});
+
+test('the feed holds redacted plain text', () => {
+  const history = read([answered(1, [text('**Done**: see `sk-ant-abcdefghijklmnop`')])]);
+  assert.equal(history.feed[0]?.text, 'Done: see [api key]');
+});
+
+test('a running process has the last word on the status', () => {
+  const history = read([said(1, 'Go'), answered(2, [text('ok')])]);
+  const summary = { id: 'x', category: 'blocked', detail: 'd', action: 'Choose' };
+  const live = { id: 's1', status: 'busy' as const };
+  assert.equal(judge({ history, desktop: desktop({ summary }), live }).status, 'working');
+  assert.deepEqual(judge({ history, desktop: desktop({ summary }) }), {
+    status: 'attention',
+    reason: 'Choose',
+  });
+  assert.equal(judge({ history, live: { ...live, status: 'waiting' } }).status, 'attention');
+  assert.equal(judge({ history }).status, 'done');
+  assert.equal(judge({ history: read([said(1, 'Go')]) }).status, 'idle');
+});
+
+test('a session open elsewhere is never written to', () => {
+  const history = read([said(1, 'Go')]);
+  const reach = (status?: 'idle' | 'busy' | 'waiting') =>
+    observeClaude('s1', { history, live: status && { id: 's1', status } })?.reach;
+  assert.equal(reach(), 'resume');
+  assert.equal(reach('idle'), 'copy');
+  assert.equal(reach('busy'), 'none');
+  assert.equal(reach('waiting'), 'none');
+});
+
+test('script runs, empty files and archived sessions get no window', () => {
+  const script = read([said(1, 'Go', { entrypoint: 'sdk-cli' })]);
+  const helper = read([said(1, 'Go', { cwd: '/private/tmp/x' })]);
+  assert.equal(observeClaude('s1', { history: script }), undefined);
+  assert.equal(observeClaude('s1', { history: helper }), undefined);
+  assert.ok(observeClaude('s1', { history: helper, live: { id: 's1', status: 'idle' } }));
+  assert.equal(observeClaude('s1', { history: emptyHistory('s1') }), undefined);
+  assert.equal(observeClaude('s1', { desktop: desktop({ archived: true }) }), undefined);
+});
+
+test('an unexpected file from another application is ignored, not fatal', () => {
+  assert.equal(parseDesktopSession({}), undefined);
+  assert.equal(parseDesktopSession({ cliSessionId: 's1', prs: 'x', postTurnSummary: 3 })?.id, 's1');
+  assert.deepEqual(parseAgents('not json'), []);
+  assert.deepEqual(parseAgents('[{"sessionId":"s1","status":"new-status"}]')[0]?.status, 'unknown');
+  assert.equal(parsePlanUsage({ samples: [null, {}] }), undefined);
+});
+
+test('usage comes from the latest sample of the account in use', () => {
+  const samples = [
+    { t: 1, org: 'a', u: { fh: 10, sd: 20 } },
+    { t: 3, org: 'a', u: { fh: 30, sd: 40 } },
+    { t: 5, org: 'b', u: { fh: 90, sd: 90 } },
+  ];
+  assert.deepEqual(parsePlanUsage({ samples }, 'a'), { at: 3, fiveHour: 30, sevenDay: 40 });
+});
+
+test('a conversation joins each tool call with its result', () => {
+  const items = toChat([
+    said(1, 'Run it'),
+    answered(2, [text('Running'), tool('t1', 'Bash', { command: 'ls', description: 'List files' })]),
+    { ...said(3, ''), message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'a.txt' }] } },
+  ]);
+  assert.deepEqual(
+    items.map((item) => item.role),
+    ['user', 'agent', 'tool'],
+  );
+  assert.equal(items[2]?.tool?.summary, 'List files');
+  assert.equal(items[2]?.tool?.output, 'a.txt');
+  assert.equal(items[2]?.tool?.done, true);
+});

@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { Actions } from '../src/server/actions.ts';
+import { createApp } from '../src/server/app.ts';
+import { ConfigFile } from '../src/server/config.ts';
+import { Hub } from '../src/server/hub.ts';
+import { ClaudeSource } from '../src/server/sources/claude/source.ts';
+import { Store } from '../src/server/store.ts';
+import { Terminals } from '../src/server/terminals.ts';
+import type { Session } from '../src/shared/types.ts';
+import { answered, fakeWorld, said, text, until, type World } from './helpers/world.ts';
+
+const FREE = '11111111-1111-4111-8111-111111111111';
+const HELD = '22222222-2222-4222-8222-222222222222';
+
+let world: World;
+let app: FastifyInstance;
+let hub: Hub;
+let store: Store;
+let claude: ClaudeSource;
+let terminals: Terminals;
+let cookie: string;
+let cwd: string;
+
+before(async () => {
+  world = fakeWorld();
+  cwd = world.folder('work/app');
+  world.transcript('app', FREE, [said(1, 'First request', { cwd }), answered(2, [text('First answer')])]);
+  world.transcript('app', HELD, [said(1, 'Held request', { cwd }), answered(2, [text('Held answer')])]);
+  world.elsewhere(HELD, 'idle');
+  const config = new ConfigFile(world.paths.data);
+  store = new Store(world.paths.data);
+  hub = new Hub(store, () => undefined);
+  claude = new ClaudeSource(world.paths, store, { usage: () => undefined, progress: () => undefined });
+  terminals = new Terminals(
+    (terminal) => hub.terminalChanged(terminal),
+    (terminal) => hub.terminalClosed(terminal),
+  );
+  const actions = new Actions({ config, paths: world.paths, hub, terminals, claude });
+  const { token, port } = config.value;
+  cookie = `cockpit=${token}`;
+  app = await createApp({ port, token, hub, actions, terminals, sources: [claude] });
+  await claude.start(hub);
+  await until(() => hub.state().sessions.length === 2);
+});
+
+after(async () => {
+  terminals.closeAll();
+  claude.stop();
+  await app.close();
+  store.close();
+  world.cleanUp();
+});
+
+const request = (method: 'GET' | 'POST' | 'PATCH', url: string, body?: object, headers: object = {}) =>
+  app.inject({ method, url, payload: body, headers: { host: 'localhost:4400', cookie, ...headers } });
+
+async function act(id: string, action: string, body: object = {}) {
+  const response = await request('POST', `/api/sessions/claude:${id}/${action}`, body);
+  return { code: response.statusCode, ...response.json<{ key?: string; error?: string }>() };
+}
+
+function session(key: string | undefined): Session {
+  const found = hub.session(key ?? '');
+  assert.ok(found, `no session ${key}`);
+  return found;
+}
+
+test('refuses other sites, other hosts and visitors without the token', async () => {
+  const code = async (headers: object) => (await request('GET', '/api/none', undefined, headers)).statusCode;
+  assert.equal(await code({}), 404);
+  assert.equal(await code({ cookie: '' }), 401);
+  assert.equal(await code({ cookie: 'cockpit=wrong' }), 401);
+  assert.equal(await code({ host: 'evil.example' }), 403);
+  assert.equal(await code({ origin: 'https://evil.example' }), 403);
+});
+
+test('shows a conversation', async () => {
+  const page = (await request('GET', `/api/sessions/claude:${FREE}/messages`)).json<{ items: object[] }>();
+  assert.equal(page.items.length, 2);
+});
+
+test('continues in a copy when another application holds the session', async () => {
+  const { key } = await act(HELD, 'send', { text: 'Continue' });
+  assert.notEqual(key, `claude:${HELD}`);
+  const launch = await waitForLaunch('Continue');
+  assert.ok(launch.includes('--fork-session'));
+  assert.equal(launch[launch.indexOf('--resume') + 1], HELD);
+});
+
+test('refuses to touch a session at work elsewhere', async () => {
+  world.elsewhere(HELD, 'busy');
+  const { code, error } = await act(HELD, 'send', { text: 'Hello' });
+  assert.equal(code, 409);
+  assert.match(error ?? '', /autre application/);
+  world.elsewhere(HELD, 'idle');
+});
+
+test('resumes a free session itself, then types into it', async () => {
+  const { key } = await act(FREE, 'send', { text: '-starts with a dash' });
+  assert.equal(key, `claude:${FREE}`);
+  const launch = await waitForLaunch(' -starts with a dash');
+  assert.ok(!launch.includes('--fork-session'));
+  await until(() => session(key).reach === 'direct');
+  assert.equal((await act(FREE, 'send', { text: 'two\nlines\u001b[A' })).code, 200);
+  await until(() => world.typed().endsWith('\r'));
+  assert.equal(world.typed(), '\u001b[200~two\nlines[A\u001b[201~\r');
+});
+
+test('dictates with the agent’s own voice key', async () => {
+  const key = `claude:${FREE}`;
+  assert.equal((await act(FREE, 'dictate')).code, 200);
+  await until(() => session(key).terminal?.listening === true);
+  assert.equal((await act(FREE, 'dictate')).code, 200);
+  await until(() => session(key).terminal?.listening === false);
+});
+
+test('stopping an agent keeps its conversation', async () => {
+  await act(FREE, 'stop');
+  await until(() => session(`claude:${FREE}`).terminal === undefined);
+  await claude.liveStatus(FREE);
+  await until(() => session(`claude:${FREE}`).reach === 'resume');
+});
+
+test('never starts Claude on a billed key', async () => {
+  world.signIn({ loggedIn: true, authMethod: 'api_key' });
+  const { code, error } = await act(FREE, 'send', { text: 'Hello' });
+  assert.equal(code, 409);
+  assert.match(error ?? '', /clé API/);
+  world.signIn({ loggedIn: true, authMethod: 'claude.ai' });
+});
+
+test('a hidden window comes back when something new happens', async () => {
+  const url = `/api/sessions/claude:${FREE}`;
+  await request('PATCH', url, { hidden: true });
+  await until(() => session(`claude:${FREE}`).hidden);
+  world.transcript('app', FREE, [answered(120, [text('News')])]);
+  await until(() => !session(`claude:${FREE}`).hidden);
+  assert.equal(session(`claude:${FREE}`).feed.at(-1)?.text, 'News');
+});
+
+async function waitForLaunch(message: string): Promise<string[]> {
+  const find = () => {
+    try {
+      return world.launches().find((args) => args.at(-1) === message);
+    } catch {
+      return undefined;
+    }
+  };
+  await until(() => find() !== undefined);
+  return find() ?? [];
+}

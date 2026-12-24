@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// Stands in for Claude Code: same commands, same answers, no account and no network.
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const home = process.env.FAKE_CLAUDE_HOME;
+const args = process.argv.slice(2);
+const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+// Claude Code rewrites its registry whenever a session changes state; the cockpit watches it.
+const registry = join(home, '..', 'claude', 'sessions', `${process.pid}.json`);
+const running = join(home, 'running');
+mkdirSync(running, { recursive: true });
+
+if (args[0] === 'auth') {
+  console.log(readFileSync(join(home, 'auth.json'), 'utf8'));
+} else if (args[0] === 'agents') {
+  console.log(`[${readdirSync(running).map((file) => readFileSync(join(running, file), 'utf8'))}]`);
+} else {
+  const sessionId = option('--session-id') ?? option('--resume');
+  const file = join(running, `${process.pid}.json`);
+  writeFileSync(file, JSON.stringify({ sessionId, status: 'idle', cwd: process.cwd() }));
+  writeFileSync(registry, '{}');
+  appendFileSync(join(home, 'launches.jsonl'), `${JSON.stringify(args)}\n`);
+  process.on('SIGHUP', () => {
+    rmSync(file, { force: true });
+    process.exit(0);
+  });
+  console.log('fake claude ready');
+  process.stdin.setRawMode?.(true);
+  let recording = false;
+  process.stdin.on('data', (data) => {
+    if (data.toString() === ' ') {
+      recording = !recording;
+      console.log(recording ? '● REC · tap to send' : '\u001b[2J\u001b[Hsent by voice');
+    } else {
+      appendFileSync(join(home, 'typed.txt'), data);
+    }
+  });
+}
