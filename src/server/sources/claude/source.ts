@@ -11,7 +11,8 @@ import { isRelevant, reduceClaude } from './reducer.ts';
 const AGENT = 'claude';
 const SESSION_FILE = /^[^/]+\/([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/;
 
-const TEMPORARY = /^\/(private\/)?(tmp|var\/folders)\//;
+/** Folder Claude Code gives its agents for their own trials. */
+const SCRATCHPAD = /^\/(private\/)?tmp\/claude-\d+\//;
 
 export interface Facts {
   history?: History;
@@ -64,7 +65,7 @@ function settleSubAgents(agents: SubAgent[], running: boolean): SubAgent[] {
 
 /** Agents and scripts also run Claude Code; those runs leave files that nobody will come back to. */
 function isHelperRun(history?: History): boolean {
-  return !history?.mission || history.headless === true || TEMPORARY.test(history.cwd ?? '');
+  return !history?.mission || history.headless === true || SCRATCHPAD.test(history.cwd ?? '');
 }
 
 export function observeClaude(id: string, facts: Facts): Observed | undefined {

@@ -1,9 +1,15 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-/** Not the system's temporary folder: the cockpit leaves out what runs there. */
-const WORLDS = fileURLToPath(new URL('../../node_modules/.cache/cockpit/', import.meta.url));
 
 export const until = async (condition: () => boolean, timeout = 8000): Promise<void> => {
   const deadline = Date.now() + timeout;
@@ -15,8 +21,7 @@ export const until = async (condition: () => boolean, timeout = 8000): Promise<v
 
 /** A temporary home where `claude` is the stand-in, so that no test touches a real account. */
 export function fakeWorld() {
-  mkdirSync(WORLDS, { recursive: true });
-  const root = mkdtempSync(join(WORLDS, 'world-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cockpit-')));
   const folder = (name: string) => {
     mkdirSync(join(root, name), { recursive: true });
     return join(root, name);

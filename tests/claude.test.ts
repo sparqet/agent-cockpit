@@ -102,7 +102,7 @@ test('a session open elsewhere is never written to', () => {
 
 test('script runs, empty files and archived sessions get no window', () => {
   const script = read([said(1, 'Go', { entrypoint: 'sdk-cli' })]);
-  const helper = read([said(1, 'Go', { cwd: '/private/tmp/x' })]);
+  const helper = read([said(1, 'Go', { cwd: '/private/tmp/claude-501/x' })]);
   assert.equal(observeClaude('s1', { history: script }), undefined);
   assert.equal(observeClaude('s1', { history: helper }), undefined);
   assert.ok(observeClaude('s1', { history: helper, live: { id: 's1', status: 'idle' } }));
