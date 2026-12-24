@@ -68,7 +68,7 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
           {request.can && session.topic && (
             <button
               className="icon"
-              title="Demander une fiche à jour. Compte comme un message."
+              title="Actualiser le résumé. Compte comme un message."
               onClick={request.ask}
             >
               <RefreshCw size={13} />

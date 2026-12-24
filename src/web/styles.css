@@ -576,6 +576,26 @@ kbd {
   color: color-mix(in srgb, var(--attention) 70%, var(--text));
 }
 
+/* The summary tells an earlier state: one thin line offers a fresh one. */
+
+.stale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--attention) 40%, transparent);
+  border-radius: 7px;
+  color: color-mix(in srgb, var(--attention) 75%, var(--text));
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.stale .link {
+  margin-left: auto;
+  color: inherit;
+  font-weight: 600;
+}
+
 .ask-card {
   align-self: flex-start;
   gap: 6px;
@@ -1345,16 +1365,20 @@ kbd {
   padding-block: 14px;
 }
 
-.focus-card .card {
-  margin-top: 0;
-}
-
 .focus-card .line {
   font-size: 14px;
 }
 
-.focus-card .hint {
-  margin: 8px 0 0 26px;
+.focus-card .card {
+  position: relative;
+  margin-top: 0;
+  padding-right: 34px;
+}
+
+.refresh {
+  position: absolute;
+  top: -3px;
+  right: 0;
 }
 
 /* Movement: a window grows from its place, a message leaves its box. */

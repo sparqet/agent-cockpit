@@ -5,7 +5,7 @@
 **A wall of small live windows, one per AI coding agent.**<br>
 See each one move forward, talk to it, enlarge it with a click.
 
-![The wall: two features with their agents side by side, then one agent waiting for an answer and one at work](docs/wall.jpg)
+![The wall: two features with their agents side by side, then the sessions that await you, those at work and those at rest](docs/wall.jpg)
 
 </div>
 
@@ -37,6 +37,20 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
 - **Your subscription only.** Claude never starts from here with a billed API key.
 
 The interface is in French.
+
+<div align="center">
+
+![Faire le point: one session that awaits you, its summary on top, two answers ready to send](docs/review.jpg)
+
+_**Faire le point** shows the sessions that await you one after the other: the summary, then the answers ready to send._
+
+![An enlarged window: summary, conversation with a table, steps and sub-agents](docs/focus.jpg)
+
+_An enlarged window: the summary, the whole conversation, the steps and the sub-agents at work._
+
+</div>
+
+The pictures show an invented workspace. `npm run demo` opens it on your computer, without reading anything real.
 
 ## Install
 
@@ -121,8 +135,8 @@ latest one: Claude writes it again with each answer. The conversation in the coc
 do not read it twice; Claude Desktop shows all that Claude writes, the card included. A session with something
 for you to do goes to **À toi**, and is counted on **Faire le point**.
 
-**Demander sa fiche** asks a session that has none yet to write it, and the circular arrow on a window asks for
-a fresh one. Each counts as a message. When several resting sessions have no card, the cockpit offers to ask
+**Demander le résumé** asks a session that has none yet to write it, and the circular arrow on a window asks for
+a fresh one. A thin line says so when the card tells an earlier state than the last answer. Each counts as a message. When several resting sessions have no card, the cockpit offers to ask
 them all, after telling you how many messages that sends; sessions at work are left alone.
 
 This adds a [hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings, which joins the request to

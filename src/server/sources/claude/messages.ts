@@ -2,7 +2,7 @@ import type { ChatItem, ChatPage } from '../../../shared/types.ts';
 import { parseLines, readTail } from '../../lib/jsonl.ts';
 import { clip, oneLine, redact } from '../../lib/redact.ts';
 import { asArray, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
-import { ASK_CARD } from '../../../shared/requests.ts';
+import { isCardRequest } from '../../../shared/requests.ts';
 import { isRelevant } from './reducer.ts';
 import { readStanding } from './standing.ts';
 import { SILENT_TOOLS, toolName, toolSummary } from './tools.ts';
@@ -65,8 +65,8 @@ function fromUser(entry: Json, id: string, at?: number): ChatItem[] {
 /** Turns transcript lines into the conversation shown to the user. */
 /** What the cockpit asked for its wall is not something the user said. */
 function ownRequest(item: ChatItem): ChatItem {
-  if (item.role !== 'user' || item.text?.trim() !== ASK_CARD) return item;
-  return { ...item, role: 'notice', text: 'Fiche demandée depuis le cockpit' };
+  if (item.role !== 'user' || !isCardRequest(item.text ?? '')) return item;
+  return { ...item, role: 'notice', text: 'Résumé demandé depuis le cockpit' };
 }
 
 export function toChat(entries: Json[]): ChatItem[] {

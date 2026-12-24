@@ -5,7 +5,7 @@ import { parseClosing } from './closing.ts';
 import { readStanding } from './standing.ts';
 import { described } from './tools.ts';
 import { userMessage } from './user-message.ts';
-import { ASK_CARD } from '../../../shared/requests.ts';
+import { isCardRequest } from '../../../shared/requests.ts';
 import { agentSaid, lead, newMission, pushSubAgent, touch, type History } from '../history.ts';
 
 /** Bookkeeping lines, often large, that say nothing about the work. They start with their type. */
@@ -169,7 +169,7 @@ function assistant(history: History, entry: Json): void {
 function asked(history: History, text: string): void {
   const { mission, request } = history;
   newMission(history, text);
-  history.briefing = text.trim() === ASK_CARD;
+  history.briefing = isCardRequest(text);
   // What the cockpit asks for its wall is not a request of the user.
   if (history.briefing) Object.assign(history, { mission, request });
 }

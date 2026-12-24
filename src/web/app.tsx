@@ -251,8 +251,8 @@ export function App() {
       {claude?.installed && state && !state.standing && !silent && (
         <div className="banner">
           <span>
-            Demander à Claude d’écrire une fiche au début de chaque réponse : le sujet, où il en est, ce qu’il
-            attend, ce que tu dois faire ? C’est elle que la tuile affichera. Cela ajoute un hook à tes
+            Demander à Claude d’écrire un résumé au début de chaque réponse : le sujet, où il en est, ce qu’il
+            attend, ce que tu dois faire ? C’est lui que la tuile affichera. Cela ajoute un hook à tes
             réglages Claude Code, et environ 700 tokens par message sur ton abonnement.
           </span>
           <button className="primary" onClick={() => void askStanding(true)}>

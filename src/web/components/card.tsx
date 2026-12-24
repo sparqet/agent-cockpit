@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ASK_CARD } from '../../shared/requests.ts';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -73,8 +73,31 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
   const elsewhere = waiting ?? (tasks.length === 0 ? doing : undefined);
   const resting = working ? 'Au travail' : full ? undefined : 'Clique pour lire la conversation';
   const answers = hasAnswers(session);
+  // The summary comes with an answer: after one that brought none, it tells an earlier state.
+  const stale = request.can && Boolean(topic) && !carded;
+  const refresh = (event: MouseEvent) => {
+    event.stopPropagation();
+    request.ask();
+  };
   return (
     <div className={`card ${full ? 'is-full' : ''}`}>
+      {stale && (
+        <p className="stale">
+          Ce résumé date d’avant la dernière réponse.
+          <button className="link" title="Lui envoie un message. Compte comme un message." onClick={refresh}>
+            Actualiser
+          </button>
+        </p>
+      )}
+      {full && request.can && topic && !stale && (
+        <button
+          className="icon refresh"
+          title="Actualiser le résumé. Compte comme un message."
+          onClick={refresh}
+        >
+          <RefreshCw size={13} />
+        </button>
+      )}
       {topic ? (
         <Line mark="📍">{topic}</Line>
       ) : (
@@ -87,7 +110,7 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
       )}
       {request.pending ? (
         <Line mark="✍️" quiet>
-          Claude écrit sa fiche…
+          Claude écrit le résumé…
         </Line>
       ) : (
         (state ?? (ask ? undefined : resting)) && <Line mark={carded ? '✅' : ''}>{state ?? resting}</Line>
@@ -103,13 +126,10 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
       {request.can && !topic && !answers && (
         <button
           className="soft ask-card"
-          title="Lui envoie un message pour qu’il écrive sa fiche. Compte comme un message."
-          onClick={(event) => {
-            event.stopPropagation();
-            request.ask();
-          }}
+          title="Lui envoie un message pour qu’il résume où il en est. Compte comme un message."
+          onClick={refresh}
         >
-          <RefreshCw size={12} /> Demander sa fiche
+          <RefreshCw size={12} /> Demander le résumé
         </button>
       )}
     </div>

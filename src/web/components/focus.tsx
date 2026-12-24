@@ -231,17 +231,6 @@ export function Focus(props: Props) {
                         sent();
                       }}
                     />
-                    {request.can && session.topic && (
-                      <p className="hint">
-                        <button
-                          className="link"
-                          title="Lui envoie un message. Compte comme un message."
-                          onClick={request.ask}
-                        >
-                          Demander une fiche à jour
-                        </button>
-                      </p>
-                    )}
                   </div>
                 </div>
                 <Conversation key={session.key} sessionKey={session.key} outgoing={outgoing} />

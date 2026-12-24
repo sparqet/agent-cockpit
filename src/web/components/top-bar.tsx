@@ -51,7 +51,7 @@ export function TopBar(props: Props) {
     <header className="top">
       <button
         className={`review ${awaiting > 0 ? 'primary' : 'soft'}`}
-        title="Passe une à une les sessions qui t’attendent, avec leur fiche"
+        title="Passe une à une les sessions qui t’attendent, avec leur résumé"
         disabled={awaiting === 0}
         onClick={props.onReview}
       >
@@ -110,7 +110,7 @@ export function TopBar(props: Props) {
         </label>
         <label title="Ajoute un hook à tes réglages Claude Code, ou l’enlève. Environ 700 tokens par message">
           <input type="checkbox" checked={props.standing} onChange={props.onStanding} />
-          Claude écrit la fiche de chaque tuile
+          Claude écrit le résumé de chaque tuile
         </label>
         <label title="Ajoute un hook à tes réglages Claude Code, ou l’enlève">
           <input type="checkbox" checked={props.suggestions} onChange={props.onSuggestions} />

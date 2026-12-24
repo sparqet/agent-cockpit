@@ -28,14 +28,14 @@ export function CardsBanner({ sessions, attempt, onLater }: Props) {
   if (sending) {
     return (
       <div className="banner">
-        Demande des fiches : {sending.done + 1} sur {sending.total}…
+        Demande des résumés : {sending.done + 1} sur {sending.total}…
       </div>
     );
   }
   return (
     <div className="banner">
       <span>
-        {count} sessions au repos n’ont pas encore de fiche. Leur en demander une envoie {count} messages sur
+        {count} sessions au repos n’ont pas encore de résumé. Leur en demander un envoie {count} messages sur
         ton abonnement. Celles qui travaillent ne sont pas dérangées.
       </span>
       {armed ? (
@@ -44,7 +44,7 @@ export function CardsBanner({ sessions, attempt, onLater }: Props) {
         </button>
       ) : (
         <button className="soft" onClick={() => setArmed(true)}>
-          Demander les {count} fiches
+          Demander les {count} résumés
         </button>
       )}
       <button className="soft" onClick={onLater}>

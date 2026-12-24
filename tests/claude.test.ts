@@ -251,9 +251,12 @@ test('the card and the request for it stay out of the conversation', () => {
     [
       ['user', 'Fix the total of the invoices'],
       ['agent', 'Long answer.'],
-      ['notice', 'Fiche demandée depuis le cockpit'],
+      ['notice', 'Résumé demandé depuis le cockpit'],
     ],
   );
+  // A request worded by an earlier version is still known for what it is.
+  const earlier = said(3, 'Fais le point sur cette session, avec sa fiche. Ne lance rien de nouveau.');
+  assert.equal(toChat([earlier])[0]?.role, 'notice');
   // What the cockpit asks for is not what the user wants from the session.
   const asking = read(entries.slice(0, 3));
   assert.deepEqual([asking.mission, asking.briefing], ['Fix the total of the invoices', true]);
