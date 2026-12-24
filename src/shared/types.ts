@@ -1,0 +1,125 @@
+/** Vocabulary shared by the server and the interface; nothing here is specific to one agent. */
+
+export type Status = 'working' | 'attention' | 'error' | 'done' | 'idle' | 'unknown';
+
+export interface Task {
+  title: string;
+  status: 'pending' | 'in_progress' | 'completed';
+}
+
+/** One line of what an agent is doing, as shown in its window. */
+export interface FeedItem {
+  role: 'user' | 'agent' | 'tool';
+  text: string;
+  at: number;
+}
+
+export interface SubAgent {
+  id: string;
+  title: string;
+  status: 'running' | 'done' | 'error';
+}
+
+export interface PullRequest {
+  number: number;
+  repo: string;
+  url: string;
+  state?: string;
+}
+
+/**
+ * How a message reaches a session.
+ *
+ * - direct: typed into the agent running in the cockpit
+ * - resume: nobody holds the session, so the cockpit resumes it
+ * - copy: another application holds it, so the cockpit continues in a copy
+ * - remote: sent through the agent's own service
+ * - terminal: only by typing in the agent's terminal
+ * - none: not from here
+ */
+export type Reach = 'direct' | 'resume' | 'copy' | 'remote' | 'terminal' | 'none';
+
+export interface Session {
+  key: string;
+  agent: string;
+  id: string;
+  title: string;
+  mission?: string;
+  project: string;
+  cwd?: string;
+  branch?: string;
+  model?: string;
+  status: Status;
+  /** Why the session is in this state, in a few words. */
+  reason?: string;
+  /** Whether a process holds the session right now. */
+  live: boolean;
+  startedAt?: number;
+  lastAt: number;
+  tasks: Task[];
+  feed: FeedItem[];
+  subAgents: SubAgent[];
+  pullRequests: PullRequest[];
+  reach: Reach;
+  /** Whether the session can be shown in its own application. */
+  canOpen: boolean;
+  canInterrupt: boolean;
+  /** Whether this agent's own voice dictation can be used from the cockpit. */
+  canDictate: boolean;
+  terminal?: TerminalInfo;
+  pinned: boolean;
+  hidden: boolean;
+}
+
+interface TerminalInfo {
+  id: string;
+  /** Last lines on screen, sent for agents without a readable history and while dictating. */
+  screen?: string[];
+  listening: boolean;
+}
+
+export interface Agent {
+  id: string;
+  name: string;
+  installed: boolean;
+  signedIn: boolean;
+  /** Whether a first message can be given when starting it. */
+  takesPrompt: boolean;
+  /** Shell command that installs it. */
+  install?: string;
+  note?: string;
+}
+
+export interface PlanUsage {
+  at: number;
+  fiveHour?: number;
+  sevenDay?: number;
+}
+
+export interface CockpitState {
+  sessions: Session[];
+  agents: Agent[];
+  usage?: PlanUsage;
+  notifications: boolean;
+  reading?: { done: number; total: number };
+}
+
+export type ServerEvent =
+  | { type: 'state'; state: CockpitState }
+  | { type: 'sessions'; sessions: Session[]; removed: string[] }
+  | { type: 'meta'; meta: Omit<CockpitState, 'sessions'> }
+  | { type: 'messages'; key: string };
+
+export interface ChatItem {
+  id: string;
+  role: 'user' | 'agent' | 'tool' | 'notice';
+  at?: number;
+  text?: string;
+  tool?: { name: string; summary: string; input?: string; output?: string; failed?: boolean; done: boolean };
+}
+
+export interface ChatPage {
+  items: ChatItem[];
+  /** Pass back as `before` to read older messages. */
+  before?: number;
+}

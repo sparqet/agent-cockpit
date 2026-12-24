@@ -1,0 +1,45 @@
+import type { ChatPage, FeedItem, PullRequest, Reach, Status, SubAgent, Task } from '../../shared/types.ts';
+
+/** What a source knows about a session. */
+export interface Observed {
+  agent: string;
+  id: string;
+  title?: string;
+  mission?: string;
+  cwd?: string;
+  /** owner/name, when the source knows the repository without a local folder. */
+  repo?: string;
+  branch?: string;
+  model?: string;
+  status: Status;
+  reason?: string;
+  live: boolean;
+  startedAt?: number;
+  lastAt: number;
+  tasks?: Task[];
+  feed?: FeedItem[];
+  subAgents?: SubAgent[];
+  pullRequests?: PullRequest[];
+  reach: Reach;
+  canOpen?: boolean;
+  canInterrupt?: boolean;
+}
+
+export interface Sink {
+  upsert(session: Observed): void;
+  remove(key: string): void;
+  /** The conversation of a session changed. */
+  messages(key: string): void;
+}
+
+/** Watches the sessions of one agent, passively: a source never calls a model. */
+export interface Source {
+  readonly agent: string;
+  start(sink: Sink): Promise<void>;
+  stop(): void;
+  messages(id: string, before?: number): Promise<ChatPage | undefined>;
+}
+
+export function sessionKey(agent: string, id: string): string {
+  return `${agent}:${id}`;
+}

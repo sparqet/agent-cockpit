@@ -1,0 +1,79 @@
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import type { History } from './sources/history.ts';
+
+const SCHEMA = `
+  PRAGMA journal_mode = WAL;
+  PRAGMA synchronous = NORMAL;
+  CREATE TABLE IF NOT EXISTS history (
+    path TEXT PRIMARY KEY, agent TEXT NOT NULL, offset INTEGER NOT NULL, state TEXT NOT NULL
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS marks (
+    key TEXT PRIMARY KEY, pinned INTEGER NOT NULL, hidden_at INTEGER
+  ) WITHOUT ROWID;
+`;
+
+/** Bump when a reducer changes: histories are read again from the start. */
+const HISTORY_VERSION = 2;
+
+/** What the user decided about a session's window. */
+export interface Marks {
+  pinned: boolean;
+  /** The window stays hidden until something new needs the user after this moment. */
+  hiddenAt?: number;
+}
+
+/** What the cockpit remembers between two runs. The agents' own files are never written. */
+export class Store {
+  readonly #db: DatabaseSync;
+
+  constructor(dataDir: string) {
+    this.#db = new DatabaseSync(dataDir === ':memory:' ? dataDir : join(dataDir, 'cockpit.db'));
+    this.#db.exec(SCHEMA);
+    const version = this.#db.prepare('PRAGMA user_version').get()?.user_version;
+    if (version !== HISTORY_VERSION) {
+      this.#db.exec(`DELETE FROM history; PRAGMA user_version = ${HISTORY_VERSION}`);
+    }
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+
+  histories(agent: string): { path: string; offset: number; history: History }[] {
+    return this.#db
+      .prepare('SELECT path, offset, state FROM history WHERE agent = ?')
+      .all(agent)
+      .map((row) => ({
+        path: String(row.path),
+        offset: Number(row.offset),
+        history: JSON.parse(String(row.state)) as History,
+      }));
+  }
+
+  saveHistory(agent: string, path: string, offset: number, history: History): void {
+    this.#db
+      .prepare('INSERT OR REPLACE INTO history (path, agent, offset, state) VALUES (?, ?, ?, ?)')
+      .run(path, agent, offset, JSON.stringify(history));
+  }
+
+  removeHistory(path: string): void {
+    this.#db.prepare('DELETE FROM history WHERE path = ?').run(path);
+  }
+
+  marks(): Map<string, Marks> {
+    const rows = this.#db.prepare('SELECT key, pinned, hidden_at FROM marks').all();
+    return new Map(
+      rows.map((row) => [
+        String(row.key),
+        { pinned: row.pinned === 1, hiddenAt: row.hidden_at === null ? undefined : Number(row.hidden_at) },
+      ]),
+    );
+  }
+
+  saveMarks(key: string, marks: Marks): void {
+    this.#db
+      .prepare('INSERT OR REPLACE INTO marks (key, pinned, hidden_at) VALUES (?, ?, ?)')
+      .run(key, Number(marks.pinned), marks.hiddenAt ?? null);
+  }
+}
