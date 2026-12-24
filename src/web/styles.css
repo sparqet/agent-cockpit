@@ -933,6 +933,14 @@ kbd {
   background: var(--raised);
 }
 
+.attached {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--soft);
+  font-size: 12px;
+}
+
 .message.notice {
   color: var(--faint);
   font-size: 13px;

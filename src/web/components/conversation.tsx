@@ -1,3 +1,4 @@
+import { Image } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -31,7 +32,7 @@ function ItemView({ item }: { item: ChatItem }) {
       <details className={`call ${failed ? 'failed' : ''} ${done ? '' : 'running'}`}>
         <summary>
           <span>{summary}</span>
-          <small>{name.replace(/^mcp__/, '').replaceAll('__', ' · ')}</small>
+          <small>{name}</small>
         </summary>
         {input && <pre>{input}</pre>}
         {output && <pre>{output}</pre>}
@@ -43,6 +44,11 @@ function ItemView({ item }: { item: ChatItem }) {
       <Markdown remarkPlugins={PLUGINS} components={COMPONENTS}>
         {item.text ?? ''}
       </Markdown>
+      {item.images && (
+        <p className="attached">
+          <Image size={13} /> {item.images > 1 ? `${item.images} images jointes` : 'Image jointe'}
+        </p>
+      )}
     </div>
   );
 }

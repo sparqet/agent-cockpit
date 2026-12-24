@@ -1,22 +1,13 @@
-import { basename } from 'node:path';
 import type { Task } from '../../../shared/types.ts';
 import { oneLine } from '../../lib/redact.ts';
 import { asArray, asNumber, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
 import { parseClosing } from './closing.ts';
+import { described } from './tools.ts';
+import { userMessage } from './user-message.ts';
 import { agentSaid, lead, newMission, pushSubAgent, touch, type History } from '../history.ts';
 
 /** Bookkeeping lines, often large, that say nothing about the work. They start with their type. */
 const SKIPPED = /^\{"type":"(?!custom-title|pr-link|assistant|user|system)[a-z-]+"/;
-
-/** Tools whose effect is shown elsewhere in the window. */
-export const SILENT_TOOLS = new Set([
-  'mcp__ccd_turn__update_plan',
-  'mcp__ccd_turn__wrap_up',
-  'TodoWrite',
-  'TaskCreate',
-  'TaskUpdate',
-  'ToolSearch',
-]);
 
 const CAPY_THREAD = /\bjam_\w{26}\b/g;
 /** Giving work to a Capy thread, or waiting for it, with its tools or its command; not just reading it. */
@@ -35,50 +26,8 @@ function leadThreads(history: History, id: string, name: string, input: Json): v
 }
 
 /** A few words on what a tool call does, from the fields agents fill in for people. */
-export function toolSummary(name: string, input: Json): string {
-  const field = [
-    'description',
-    'file_path',
-    'path',
-    'command',
-    'query',
-    'pattern',
-    'url',
-    'title',
-    'text',
-  ].find((candidate) => asString(input[candidate]));
-  return oneLine(field ? String(input[field]) : name.replace(/^mcp__/, '').replaceAll('__', ' · '), 160);
-}
-
-/** What an action means to a person; nothing when only its raw command is known. */
-function described(name: string, input: Json): string | undefined {
-  const file = asString(input.file_path);
-  if (file && name === 'Read') return `Lit ${basename(file)}`;
-  if (file) return `Modifie ${basename(file)}`;
-  if (name === 'WebSearch') return `Cherche « ${oneLine(String(input.query), 80)} »`;
-  const description = asString(input.description);
-  return description && oneLine(description, 120);
-}
-
 export function isRelevant(line: Buffer): boolean {
   return !SKIPPED.test(line.toString('latin1', 0, 48));
-}
-
-/** What Claude Code and Claude Desktop add to the user's messages. */
-const INJECTED =
-  /<(system-reminder|local-command-[a-z]+|command-[a-z]+|task-notification|side-sessions-event|ci-monitor-event)\b[^>]*>[\s\S]*?<\/\1>/g;
-
-/** Text typed by a person, or undefined for tool results and injected context. */
-export function humanText(entry: Json): string | undefined {
-  if (entry.isMeta === true || entry.isCompactSummary === true || entry.toolUseResult !== undefined) return;
-  const origin = asString(asObject(entry.origin)?.kind);
-  if (origin && origin !== 'human') return;
-  const text = contentText(asObject(entry.message)?.content)
-    .replace(INJECTED, '')
-    // Claude Desktop wraps what was pasted; the text itself is the user's message.
-    .replace(/^<\/?pasted_content id="\w+">$/gm, '')
-    .trim();
-  return text === '' || text.startsWith('[Request interrupted') ? undefined : text;
 }
 
 function taskStatus(value: unknown): Task['status'] {
@@ -217,7 +166,7 @@ function user(history: History, entry: Json): void {
   const raw = contentText(content);
   if (raw.includes('<task-notification>')) taskNotification(history, raw);
   history.turn = raw.startsWith('[Request interrupted') ? 'user' : 'agent';
-  const text = humanText(entry);
+  const text = userMessage(entry)?.text;
   if (text) newMission(history, text);
 }
 
@@ -240,6 +189,12 @@ export function reduceClaude(history: History, entry: Json): void {
   }
   const at = asTime(entry.timestamp);
   if (at === undefined || entry.isSidechain === true) return;
+  if (entry.type === 'attachment') {
+    // The request sent while the agent works is the latest one too.
+    const text = userMessage(entry)?.text;
+    if (text) newMission(history, text);
+    return;
+  }
   if (entry.type !== 'assistant' && entry.type !== 'user') return;
   history.cwd = asString(entry.cwd) ?? history.cwd;
   history.branch = asString(entry.gitBranch) ?? history.branch;

@@ -137,6 +137,8 @@ export interface ChatItem {
   role: 'user' | 'agent' | 'tool' | 'notice';
   at?: number;
   text?: string;
+  /** How many images came with it. */
+  images?: number;
   tool?: { name: string; summary: string; input?: string; output?: string; failed?: boolean; done: boolean };
 }
 

@@ -6,6 +6,7 @@ import { parseAgents } from '../src/server/sources/claude/live.ts';
 import { toChat } from '../src/server/sources/claude/messages.ts';
 import { reduceClaude } from '../src/server/sources/claude/reducer.ts';
 import { judge, observeClaude } from '../src/server/sources/claude/source.ts';
+import { toolSummary } from '../src/server/sources/claude/tools.ts';
 import { parseSuggestion } from '../src/server/sources/claude/suggestions.ts';
 import { emptyHistory } from '../src/server/sources/history.ts';
 import { answered, said, text, tool } from './helpers/world.ts';
@@ -209,6 +210,59 @@ test('usage comes from the latest sample of the account in use', () => {
     { t: 5, org: 'b', u: { fh: 90, sd: 90 } },
   ];
   assert.deepEqual(parsePlanUsage({ samples }, 'a'), { at: 3, fiveHour: 30, sevenDay: 40 });
+});
+
+test('shows each kind of thing a person can send', () => {
+  const image = { type: 'image', source: { type: 'base64', data: '' } };
+  const queued = (kind: string, prompt: unknown) => ({
+    ...said(3, ''),
+    type: 'attachment',
+    attachment: { type: 'queued_command', commandMode: 'prompt', origin: { kind }, prompt },
+  });
+  const ran =
+    '<bash-input>ls &amp;&amp; pwd</bash-input><bash-stdout>/tmp</bash-stdout><bash-stderr></bash-stderr>';
+  const entries = [
+    { ...said(1, ''), message: { content: [image, text('Look [Image: source: /tmp/3.png]')] } },
+    said(2, ran),
+    queued('human', 'And also this'),
+    queued('peer', 'from another agent'),
+  ];
+  const chat = toChat(entries);
+  assert.deepEqual(
+    chat.map(({ role, text, images, tool }) => tool ?? [role, text, images]),
+    [
+      ['user', 'Look', 1],
+      { name: 'Lancé par toi', summary: '$ ls && pwd', input: 'ls && pwd', output: '/tmp', done: true },
+      ['user', 'And also this', undefined],
+    ],
+  );
+  assert.equal(read(entries).mission, 'And also this');
+});
+
+test('a question and its answer read as a conversation', () => {
+  const question = { question: 'Which?', options: [{ label: 'A', description: 'first' }, { label: 'B' }] };
+  const result = { type: 'tool_result', tool_use_id: 't1', content: 'The user answered' };
+  const chat = toChat([
+    answered(1, [tool('t1', 'AskUserQuestion', { questions: [question] })], null),
+    { ...said(2, ''), message: { content: [result] }, toolUseResult: { answers: { 'Which?': 'B' } } },
+  ]);
+  assert.deepEqual(
+    chat.map(({ role, text }) => [role, text]),
+    [
+      ['agent', 'Which?\n\n- **A** : first\n- **B**'],
+      ['user', 'B'],
+    ],
+  );
+});
+
+test('names actions as a person would', () => {
+  assert.equal(
+    toolSummary('mcp__Claude_Browser__browser_batch', { actions: [1, 2] }),
+    'Navigateur : 2 actions',
+  );
+  assert.equal(toolSummary('mcp__ccd_pr__get_status', {}), 'Claude Desktop : get status');
+  assert.equal(toolSummary('SendUserFile', { files: ['/tmp/a.png'] }), 'Envoie a.png');
+  assert.equal(toolSummary('Bash', { command: 'ls' }), 'ls');
 });
 
 test('a conversation joins each tool call with its result', () => {
