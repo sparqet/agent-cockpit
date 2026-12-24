@@ -1,0 +1,145 @@
+import fastifyStatic from '@fastify/static';
+import websocket from '@fastify/websocket';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import { z } from 'zod';
+import type { ServerEvent } from '../shared/types.ts';
+import type { Actions } from './actions.ts';
+import type { Hub } from './hub.ts';
+import { errorText, Refusal } from './lib/errors.ts';
+import { asString } from './lib/values.ts';
+import { protect } from './security.ts';
+import type { Source } from './sources/source.ts';
+import type { Terminals } from './terminals.ts';
+
+const HEARTBEAT = 25_000;
+const MAX_MESSAGE = 200_000;
+
+const Key = z.object({ key: z.string() });
+const Message = z.object({ text: z.string().max(MAX_MESSAGE) });
+const Marks = z.object({ pinned: z.boolean().optional(), hidden: z.boolean().optional() });
+const Start = z.object({ agent: z.string(), cwd: z.string(), prompt: z.string().max(MAX_MESSAGE) });
+const Page = z.object({ before: z.coerce.number().int().positive().optional() });
+const TerminalInput = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('input'), data: z.string() }),
+  z.object({
+    type: z.literal('resize'),
+    columns: z.number().int().min(20).max(400),
+    rows: z.number().int().min(5).max(200),
+  }),
+]);
+
+export interface AppDeps {
+  port: number;
+  token: string;
+  hub: Hub;
+  actions: Actions;
+  terminals: Terminals;
+  sources: Source[];
+  webRoot?: string;
+}
+
+export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
+  const { hub, actions, terminals, sources } = deps;
+  const app = Fastify({ bodyLimit: 1024 * 1024, forceCloseConnections: true });
+  protect(app, deps.token, deps.port);
+  await app.register(websocket);
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof Refusal) return reply.code(409).send({ error: error.message });
+    if (error instanceof z.ZodError) return reply.code(400).send({ error: 'Demande invalide' });
+    console.error('[cockpit]', error);
+    return reply.code(500).send({ error: errorText(error) });
+  });
+
+  app.get('/api/events', (_request, reply) => stream(reply, hub));
+
+  app.get('/api/sessions/:key/messages', async (request) => {
+    const session = hub.session(Key.parse(request.params).key);
+    const source = sources.find((candidate) => candidate.agent === session?.agent);
+    if (!session || !source) return { items: [] };
+    return (await source.messages(session.id, Page.parse(request.query).before)) ?? { items: [] };
+  });
+
+  app.patch('/api/sessions/:key', (request) => {
+    hub.mark(Key.parse(request.params).key, Marks.parse(request.body));
+    return { ok: true };
+  });
+
+  app.post('/api/sessions/:key/send', async (request) => ({
+    key: await actions.send(Key.parse(request.params).key, Message.parse(request.body).text),
+  }));
+
+  app.post('/api/sessions/:key/:action', async (request, reply) => {
+    const { key } = Key.parse(request.params);
+    switch (asString((request.params as { action?: string }).action)) {
+      case 'dictate':
+        return { key: await actions.dictate(key) };
+      case 'resume':
+        return { key: await actions.resume(key) };
+      case 'interrupt':
+        await actions.interrupt(key);
+        return { key };
+      case 'stop':
+        actions.stop(key);
+        return { key };
+      case 'open':
+        await actions.open(key);
+        return { key };
+      default:
+        return reply.code(404).send({ error: 'Action inconnue' });
+    }
+  });
+
+  app.post('/api/agents', async (request) => {
+    const { agent, cwd, prompt } = Start.parse(request.body);
+    return { key: await actions.start(agent, cwd, prompt) };
+  });
+
+  app.post('/api/agents/refresh', async () => {
+    await actions.refreshAgents();
+    return { ok: true };
+  });
+
+  app.post('/api/agents/:key/sign-in', (request) => ({
+    key: actions.signIn(Key.parse(request.params).key),
+  }));
+
+  app.put('/api/notifications', (request) => {
+    actions.setNotifications(z.object({ enabled: z.boolean() }).parse(request.body).enabled);
+    return { ok: true };
+  });
+
+  app.get('/api/terminals/:key', { websocket: true }, (socket, request) => {
+    const terminal = terminals.get(Key.parse(request.params).key);
+    if (!terminal) {
+      socket.close();
+      return;
+    }
+    const leave = terminal.view((data) => socket.send(data));
+    socket.on('close', leave);
+    socket.on('message', (raw: Buffer) => {
+      const message = TerminalInput.safeParse(JSON.parse(raw.toString()));
+      if (!message.success) return;
+      if (message.data.type === 'input') terminal.write(message.data.data);
+      else terminal.resize(message.data.columns, message.data.rows);
+    });
+  });
+
+  if (deps.webRoot) await app.register(fastifyStatic, { root: deps.webRoot });
+  return app;
+}
+
+/** Server-sent events: the whole state once, then only what changes. */
+function stream(reply: FastifyReply, hub: Hub): void {
+  reply.hijack();
+  const { raw } = reply;
+  raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+  const send = (event: ServerEvent) => raw.write(`data: ${JSON.stringify(event)}\n\n`);
+  send({ type: 'state', state: hub.state() });
+  const leave = hub.listen(send);
+  const heartbeat = setInterval(() => raw.write(': \n\n'), HEARTBEAT);
+  raw.on('close', () => {
+    clearInterval(heartbeat);
+    leave();
+  });
+}

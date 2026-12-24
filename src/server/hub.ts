@@ -1,0 +1,217 @@
+import type { CockpitState, ServerEvent, Session } from '../shared/types.ts';
+import { coalesce } from './lib/schedule.ts';
+import { projectName } from './projects.ts';
+import { sessionKey, type Observed, type Sink } from './sources/source.ts';
+import type { Marks, Store } from './store.ts';
+import type { AgentTerminal } from './terminals.ts';
+
+/** Sessions older than this are left out, unless pinned or running. */
+const HORIZON = 14 * 24 * 60 * 60_000;
+const NEEDS_USER = new Set<Session['status']>(['attention', 'error']);
+
+type Meta = Omit<CockpitState, 'sessions'>;
+
+/** Merges what the sources see with the agents running in the cockpit, and tells the interface. */
+export class Hub implements Sink {
+  readonly #store: Store;
+  readonly #marks: Map<string, Marks>;
+  readonly #observed = new Map<string, Observed>();
+  readonly #terminals = new Map<string, AgentTerminal>();
+  readonly #sessions = new Map<string, Session>();
+  readonly #listeners = new Set<(event: ServerEvent) => void>();
+  readonly #onNeed: (session: Session) => void;
+  readonly #schedule = coalesce<'flush'>(120, () => this.#flush());
+  readonly #dirty = new Set<string>();
+  #meta: Meta = { agents: [], notifications: false };
+
+  constructor(store: Store, onNeed: (session: Session) => void) {
+    this.#store = store;
+    this.#marks = store.marks();
+    this.#onNeed = onNeed;
+  }
+
+  // What the sources report
+
+  upsert(observed: Observed): void {
+    const key = sessionKey(observed.agent, observed.id);
+    this.#observed.set(key, observed);
+    this.#adopt(key, observed);
+    this.#touch(key);
+  }
+
+  remove(key: string): void {
+    if (this.#observed.delete(key)) this.#touch(key);
+  }
+
+  messages(key: string): void {
+    if (this.#sessions.has(key)) this.#emit({ type: 'messages', key });
+  }
+
+  terminalChanged(terminal: AgentTerminal): void {
+    this.#terminals.set(terminal.key, terminal);
+    this.#touch(terminal.key);
+  }
+
+  terminalClosed(terminal: AgentTerminal): void {
+    this.#terminals.delete(terminal.key);
+    this.#touch(terminal.key);
+  }
+
+  // What the interface reads
+
+  get watched(): boolean {
+    return this.#listeners.size > 0;
+  }
+
+  get meta(): Meta {
+    return this.#meta;
+  }
+
+  session(key: string): Session | undefined {
+    return this.#sessions.get(key);
+  }
+
+  state(): CockpitState {
+    return { ...this.#meta, sessions: [...this.#sessions.values()] };
+  }
+
+  listen(listener: (event: ServerEvent) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  setMeta(patch: Partial<Meta>): void {
+    this.#meta = { ...this.#meta, ...patch };
+    this.#emit({ type: 'meta', meta: this.#meta });
+  }
+
+  mark(key: string, patch: { pinned?: boolean; hidden?: boolean }): void {
+    const current = this.#marks.get(key) ?? { pinned: false };
+    const marks: Marks = {
+      pinned: patch.pinned ?? current.pinned,
+      hiddenAt: patch.hidden === undefined ? current.hiddenAt : patch.hidden ? Date.now() : undefined,
+    };
+    this.#marks.set(key, marks);
+    this.#store.saveMarks(key, marks);
+    this.#touch(key);
+  }
+
+  /** Links a session that just appeared to the terminal it was started in. */
+  #adopt(key: string, observed: Observed): void {
+    if (this.#terminals.has(key)) return;
+    for (const [current, terminal] of this.#terminals) {
+      const same =
+        terminal.agent === observed.agent &&
+        terminal.cwd === observed.cwd &&
+        !this.#observed.has(current) &&
+        (observed.startedAt ?? 0) >= terminal.startedAt - 2000;
+      if (!same) continue;
+      this.#terminals.delete(current);
+      this.#touch(current);
+      terminal.key = key;
+      this.#terminals.set(key, terminal);
+      return;
+    }
+  }
+
+  #touch(key: string): void {
+    this.#dirty.add(key);
+    this.#schedule('flush');
+  }
+
+  #flush(): void {
+    const sessions: Session[] = [];
+    const removed: string[] = [];
+    for (const key of this.#dirty) {
+      const before = this.#sessions.get(key);
+      const after = this.#build(key);
+      if (!after) {
+        if (this.#sessions.delete(key)) removed.push(key);
+        continue;
+      }
+      if (before && JSON.stringify(before) === JSON.stringify(after)) continue;
+      this.#sessions.set(key, after);
+      sessions.push(after);
+      const needs = NEEDS_USER.has(after.status) && before && before.status !== after.status;
+      if (needs && !this.#meta.reading) this.#onNeed(after);
+    }
+    this.#dirty.clear();
+    if (sessions.length > 0 || removed.length > 0) this.#emit({ type: 'sessions', sessions, removed });
+  }
+
+  #build(key: string): Session | undefined {
+    const observed = this.#observed.get(key);
+    const terminal = this.#terminals.get(key);
+    const marks = this.#marks.get(key) ?? { pinned: false };
+    const recent = observed && Date.now() - observed.lastAt < HORIZON;
+    if (!terminal && !(observed && (recent || observed.live || marks.pinned))) return undefined;
+    return buildSession(key, observed, terminal, marks);
+  }
+
+  #emit(event: ServerEvent): void {
+    for (const listener of this.#listeners) listener(event);
+  }
+}
+
+function buildSession(
+  key: string,
+  observed: Observed | undefined,
+  terminal: AgentTerminal | undefined,
+  marks: Marks,
+): Session | undefined {
+  const agent = observed?.agent ?? terminal?.agent;
+  if (!agent) return undefined;
+  const isClaude = agent === 'claude';
+  // Without a readable history, or before it exists, the screen itself shows what is going on.
+  const following = observed?.live === true && (observed.feed?.length ?? 0) > 0;
+  const cwd = observed?.cwd ?? terminal?.cwd;
+  const lastAt = observed?.lastAt || terminal?.startedAt || 0;
+  const session: Session = {
+    key,
+    agent,
+    id: observed?.id ?? key.slice(agent.length + 1),
+    title: observed?.title ?? observed?.mission ?? 'Nouvelle session',
+    mission: observed?.mission,
+    project: projectName(cwd, observed?.repo),
+    cwd,
+    branch: observed?.branch,
+    model: observed?.model,
+    status: observed?.status ?? 'unknown',
+    reason: observed?.reason,
+    live: observed?.live ?? terminal !== undefined,
+    startedAt: observed?.startedAt ?? terminal?.startedAt,
+    lastAt,
+    tasks: observed?.tasks ?? [],
+    feed: observed?.feed ?? [],
+    subAgents: observed?.subAgents ?? [],
+    pullRequests: observed?.pullRequests ?? [],
+    reach: observed?.reach ?? 'none',
+    canOpen: observed?.canOpen === true && !terminal,
+    canInterrupt: observed?.canInterrupt ?? false,
+    canDictate: false,
+    pinned: marks.pinned,
+    hidden: false,
+  };
+  if (terminal) {
+    const claudeReady = isClaude && observed?.live === true;
+    session.reach = claudeReady ? 'direct' : 'terminal';
+    session.canInterrupt = claudeReady && session.status === 'working';
+    session.terminal = {
+      id: terminal.id,
+      listening: terminal.listening,
+      screen: following && !terminal.listening ? undefined : terminal.lines(),
+    };
+    if (terminal.failed) {
+      session.status = 'error';
+      session.reason = 'L’agent n’a pas pu démarrer';
+    } else if (!observed?.live) {
+      session.status = terminal.active ? 'working' : 'idle';
+      session.reason = terminal.active ? undefined : 'Au repos dans son terminal';
+      session.lastAt = Math.max(lastAt, Math.floor(terminal.lastOutput / 10_000) * 10_000);
+    }
+  }
+  session.canDictate = isClaude && ['direct', 'resume', 'copy'].includes(session.reach);
+  const news = session.status !== 'working' && session.lastAt > (marks.hiddenAt ?? 0);
+  session.hidden = marks.hiddenAt !== undefined && !news;
+  return session;
+}

@@ -1,0 +1,232 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync, statSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Session } from '../shared/types.ts';
+import { claudeSignIn, isInstalled, listAgents, programs, type AgentProgram } from './agents.ts';
+import type { ConfigFile, Paths } from './config.ts';
+import type { Hub } from './hub.ts';
+import { Refusal } from './lib/errors.ts';
+import { run } from './lib/run.ts';
+import { asObject, asString } from './lib/values.ts';
+import type { CapySource } from './sources/capy/source.ts';
+import type { ClaudeSource } from './sources/claude/source.ts';
+import type { AgentTerminal, Terminals } from './terminals.ts';
+
+const ESCAPE = '\u001b';
+/** Key that starts and stops Claude Code's own dictation, in its "tap" mode. */
+const DICTATE = ' ';
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Everything the user can ask for from the interface. */
+export class Actions {
+  readonly #config: ConfigFile;
+  readonly #paths: Paths;
+  readonly #hub: Hub;
+  readonly #terminals: Terminals;
+  readonly #claude: ClaudeSource;
+  readonly #capy?: CapySource;
+
+  constructor(deps: {
+    config: ConfigFile;
+    paths: Paths;
+    hub: Hub;
+    terminals: Terminals;
+    claude: ClaudeSource;
+    capy?: CapySource;
+  }) {
+    this.#config = deps.config;
+    this.#paths = deps.paths;
+    this.#hub = deps.hub;
+    this.#terminals = deps.terminals;
+    this.#claude = deps.claude;
+    this.#capy = deps.capy;
+  }
+
+  async refreshAgents(): Promise<void> {
+    this.#hub.setMeta({ agents: await listAgents(this.#config.value) });
+  }
+
+  /** Starts a new agent in a folder. Returns the key of its window. */
+  async start(agent: string, cwd: string, prompt: string): Promise<string> {
+    const program = this.#program(agent);
+    const text = prompt.trim();
+    const first = text && program.prompt ? program.prompt(text) : [];
+    if (agent !== 'claude') return this.#run(program, first, cwd).key;
+    await this.#requireSubscription();
+    const id = randomUUID();
+    const args = [...(await this.#claudeOptions()), '--session-id', id, ...first];
+    return this.#run(program, args, cwd, `claude:${id}`).key;
+  }
+
+  /** Opens the agent's own sign-in, in a window of the cockpit. The cockpit never sees credentials. */
+  signIn(agent: string): string {
+    const program = this.#program(agent);
+    if (!program.login) throw new Refusal(`${program.name} se connecte depuis sa propre fenêtre.`);
+    const terminal = this.#terminals.start({ agent, command: program.login, cwd: this.#paths.data });
+    return terminal.key;
+  }
+
+  /** Sends a message. Returns the key of the window where the answer appears. */
+  async send(key: string, text: string): Promise<string> {
+    const session = this.#session(key);
+    const message = text.trim();
+    if (!message) throw new Refusal('Le message est vide.');
+    if (session.reach === 'remote' && this.#capy) {
+      await this.#capy.send(session.id, message);
+      return key;
+    }
+    if (session.reach === 'direct') {
+      const terminal = await this.#readyTerminal(session);
+      terminal.send(message);
+      return key;
+    }
+    return (await this.#continue(session, message)).key;
+  }
+
+  /** Starts or ends dictation with the agent's own voice recognition. */
+  async dictate(key: string): Promise<string> {
+    const session = this.#session(key);
+    if (!session.canDictate) throw new Refusal('Le vocal n’existe que dans les fenêtres Claude.');
+    const running = this.#terminals.forKey(key);
+    if (running?.listening) {
+      running.write(DICTATE);
+      return key;
+    }
+    const terminal = running ?? (await this.#continue(session));
+    await this.#waitUntilIdle(terminal);
+    terminal.write(DICTATE);
+    for (let attempt = 0; attempt < 10 && !terminal.listening; attempt++) await sleep(300);
+    if (!terminal.listening) {
+      throw new Refusal('Claude n’a pas lancé l’écoute. Agrandis la fenêtre : son terminal dit pourquoi.');
+    }
+    return terminal.key;
+  }
+
+  /** Resumes a session in a terminal of the cockpit, without sending anything. */
+  async resume(key: string): Promise<string> {
+    const session = this.#session(key);
+    return (this.#terminals.forKey(key) ?? (await this.#continue(session))).key;
+  }
+
+  async interrupt(key: string): Promise<void> {
+    const session = this.#session(key);
+    if (session.reach === 'remote') await this.#capy?.interrupt(session.id);
+    else if (session.canInterrupt) this.#terminals.forKey(key)?.write(ESCAPE);
+  }
+
+  /** Stops the agent of a window; its conversation stays and can be resumed. */
+  stop(key: string): void {
+    const terminal = this.#terminals.forKey(key);
+    if (terminal) this.#terminals.close(terminal.id);
+  }
+
+  /** Shows a session in the Claude desktop app, with the link Claude Code itself uses. */
+  async open(key: string): Promise<void> {
+    const session = this.#session(key);
+    if (!session.canOpen) throw new Refusal('Cette session n’a pas d’application où s’ouvrir.');
+    const { ok } = await run('open', [`claude://resume?session=${encodeURIComponent(session.id)}`]);
+    if (!ok) throw new Refusal('Claude Desktop ne s’est pas ouvert.');
+  }
+
+  setNotifications(enabled: boolean): void {
+    this.#config.update({ notifications: enabled });
+    this.#hub.setMeta({ notifications: enabled });
+  }
+
+  // Building blocks
+
+  #session(key: string): Session {
+    const session = this.#hub.session(key);
+    if (!session) throw new Refusal('Cette session n’existe plus.');
+    return session;
+  }
+
+  #program(agent: string): AgentProgram {
+    const program = programs(this.#config.value).find((candidate) => candidate.id === agent);
+    if (!program) throw new Refusal('Agent inconnu.');
+    if (!isInstalled(program.command[0] ?? '')) throw new Refusal(`${program.name} n’est pas installé.`);
+    return program;
+  }
+
+  #run(program: AgentProgram, args: string[], cwd: string, key?: string): AgentTerminal {
+    if (!existsSync(cwd) || !statSync(cwd).isDirectory()) {
+      throw new Refusal(`Le dossier n’existe pas ou plus : ${cwd}`);
+    }
+    return this.#terminals.start({ agent: program.id, command: [...program.command, ...args], cwd, key });
+  }
+
+  /** Continues a session that does not run in the cockpit: itself when it is free, else a copy. */
+  async #continue(session: Session, message?: string): Promise<AgentTerminal> {
+    const program = this.#program(session.agent);
+    if (!program.resume || !session.cwd) throw new Refusal('Cette session ne peut pas être reprise d’ici.');
+    const first = message && program.prompt ? program.prompt(message) : [];
+    if (session.agent !== 'claude') {
+      if (session.reach !== 'resume') throw new Refusal('Réponds dans le terminal de cet agent.');
+      return this.#run(program, [...program.resume(session.id), ...first], session.cwd, session.key);
+    }
+    await this.#requireSubscription();
+    const options = await this.#claudeOptions();
+    const resume = program.resume(session.id);
+    // Two processes writing one conversation lose messages: check again who holds it.
+    const status = await this.#claude.liveStatus(session.id);
+    if (status === undefined) {
+      return this.#run(program, [...options, ...resume, ...first], session.cwd, session.key);
+    }
+    if (status !== 'idle') {
+      throw new Refusal(
+        'Cette session travaille dans une autre application. Ouvre-la là-bas pour lui écrire.',
+      );
+    }
+    const id = randomUUID();
+    const fork = ['--fork-session', '--session-id', id];
+    return this.#run(program, [...options, ...resume, ...fork, ...first], session.cwd, `claude:${id}`);
+  }
+
+  async #requireSubscription(): Promise<void> {
+    const signIn = await claudeSignIn();
+    if (signIn === 'billed') {
+      throw new Refusal('Claude Code utilise une clé API facturée. Reconnecte-le avec ton abonnement.');
+    }
+    if (signIn === 'none') throw new Refusal('Connecte d’abord Claude avec ton abonnement.');
+  }
+
+  /**
+   * Turns on Claude Code's dictation for the windows of the cockpit only; the user's own settings
+   * are not modified. Claude Code dictates in the language it answers in.
+   */
+  async #claudeOptions(): Promise<string[]> {
+    const settings: Record<string, unknown> = { voice: { enabled: true, mode: 'tap' } };
+    const own = await readFile(join(this.#paths.claude, 'settings.json'), 'utf8')
+      .then((content) => asObject(JSON.parse(content)))
+      .catch(() => undefined);
+    if (!asString(own?.language)) {
+      const system = Intl.DateTimeFormat().resolvedOptions().locale.split('-')[0];
+      const language = this.#config.value.language ?? system;
+      if (language && language !== 'en') settings.language = language;
+    }
+    return ['--settings', JSON.stringify(settings)];
+  }
+
+  /** Terminal of a Claude session, refused while a prompt is open: Enter would answer it. */
+  async #readyTerminal(session: Session): Promise<AgentTerminal> {
+    const terminal = this.#terminals.forKey(session.key);
+    const status = await this.#claude.liveStatus(session.id);
+    if (!terminal || (status !== 'idle' && status !== 'busy')) {
+      throw new Refusal('Claude attend une réponse précise. Agrandis la fenêtre pour lui répondre.');
+    }
+    return terminal;
+  }
+
+  async #waitUntilIdle(terminal: AgentTerminal): Promise<void> {
+    const id = terminal.key.slice('claude:'.length);
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const status = await this.#claude.liveStatus(id);
+      if (status === 'idle' || status === 'busy') return;
+      if (status === 'waiting' || terminal.failed) break;
+      await sleep(600);
+    }
+    throw new Refusal('Claude n’est pas prêt à écouter. Agrandis la fenêtre pour voir ce qu’il attend.');
+  }
+}
