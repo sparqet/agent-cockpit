@@ -30,12 +30,12 @@ export interface Lead {
  *
  * - direct: typed into the agent running in the cockpit
  * - resume: nobody holds the session, so the cockpit resumes it
- * - copy: another application holds it, so the cockpit continues in a copy
+ * - desktop: typed into Claude Desktop, which knows the session
  * - remote: sent through the agent's own service
  * - terminal: only by typing in the agent's terminal
  * - none: not from here
  */
-export type Reach = 'direct' | 'resume' | 'copy' | 'remote' | 'terminal' | 'none';
+export type Reach = 'direct' | 'resume' | 'desktop' | 'remote' | 'terminal' | 'none';
 
 export interface Session {
   key: string;

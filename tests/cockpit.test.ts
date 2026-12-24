@@ -13,6 +13,7 @@ import { answered, fakeWorld, said, text, until, type World } from './helpers/wo
 
 const FREE = '11111111-1111-4111-8111-111111111111';
 const HELD = '22222222-2222-4222-8222-222222222222';
+const DESKTOP = '33333333-3333-4333-8333-333333333333';
 
 let world: World;
 let app: FastifyInstance;
@@ -29,6 +30,8 @@ before(async () => {
   cwd = world.folder('work/app');
   world.transcript('app', FREE, [said(1, 'First request', { cwd }), answered(2, [text('First answer')])]);
   world.transcript('app', HELD, [said(1, 'Held request', { cwd }), answered(2, [text('Held answer')])]);
+  world.transcript('app', DESKTOP, [said(1, 'Desktop request', { cwd }), answered(2, [text('Done')])]);
+  world.inDesktop(DESKTOP, 'local_abc');
   world.elsewhere(HELD, 'idle');
   const config = new ConfigFile(world.paths.data);
   store = new Store(world.paths.data);
@@ -53,7 +56,7 @@ before(async () => {
     quit: () => (stopped = true),
   });
   await claude.start(hub);
-  await until(() => hub.state().sessions.length === 2);
+  await until(() => hub.state().sessions.length === 3);
 });
 
 after(async () => {
@@ -92,28 +95,51 @@ test('shows a conversation', async () => {
   assert.equal(page.items.length, 2);
 });
 
-test('continues in a copy when another application holds the session', async () => {
-  const { key } = await act(HELD, 'send', { text: 'Continue' });
-  assert.notEqual(key, `claude:${HELD}`);
-  const launch = await waitForLaunch('Continue');
-  assert.ok(launch.includes('--fork-session'));
-  assert.equal(launch[launch.indexOf('--resume') + 1], HELD);
-  await until(() => session(`claude:${HELD}`).settled);
+test('never touches a session held by another application', async () => {
+  for (const status of ['idle', 'busy']) {
+    world.elsewhere(HELD, status);
+    const { code, error } = await act(HELD, 'send', { text: 'Hello' });
+    assert.equal(code, 409);
+    assert.match(error ?? '', /autre application/);
+  }
 });
 
-test('refuses to touch a session at work elsewhere', async () => {
-  world.elsewhere(HELD, 'busy');
-  const { code, error } = await act(HELD, 'send', { text: 'Hello' });
-  assert.equal(code, 409);
-  assert.match(error ?? '', /autre application/);
-  world.elsewhere(HELD, 'idle');
+test('writes in the very session of Claude Desktop, even at work', async () => {
+  const key = `claude:${DESKTOP}`;
+  world.elsewhere(DESKTOP, 'busy');
+  await claude.liveStatus(DESKTOP);
+  await until(() => session(key).status === 'working');
+  assert.equal(session(key).reach, 'desktop');
+  const text = 'Vas-y « maintenant »\n"et" $HOME';
+  assert.deepEqual(await act(DESKTOP, 'send', { text }), { code: 200, key });
+  assert.deepEqual(world.typedInDesktop(), {
+    link: 'claude://claude.ai/epitaxy/local_abc',
+    session: 'local_abc',
+    text,
+  });
+  assert.equal(session(key).terminal, undefined);
+  await act(DESKTOP, 'open');
+  assert.ok(world.opened().endsWith('claude://claude.ai/epitaxy/local_abc'));
+});
+
+test('says when a message did not leave Claude Desktop', async () => {
+  for (const [result, message] of [
+    ['draft', /déjà écrit/],
+    ['closed', /Rien n’a été envoyé/],
+    ['surprise', /Vérifie là-bas/],
+  ] as const) {
+    world.desktopAnswers(result);
+    const { code, error } = await act(DESKTOP, 'send', { text: 'Hello' });
+    assert.equal(code, 409);
+    assert.match(error ?? '', message);
+  }
 });
 
 test('resumes a free session itself, then types into it', async () => {
   const { key } = await act(FREE, 'send', { text: '-starts with a dash' });
   assert.equal(key, `claude:${FREE}`);
   const launch = await waitForLaunch(' -starts with a dash');
-  assert.ok(!launch.includes('--fork-session'));
+  assert.equal(launch[launch.indexOf('--resume') + 1], FREE);
   await until(() => session(key).reach === 'direct');
   assert.equal((await act(FREE, 'send', { text: 'two\nlines\u001b[A' })).code, 200);
   await until(() => world.typed().endsWith('\r'));
@@ -139,7 +165,7 @@ test('a session can be shared with Claude, then keeps running when shown there',
       ?.some((argument) => argument.startsWith('--remote-control=')),
   );
   assert.equal((await act(FREE, 'open')).code, 200);
-  assert.equal(world.opened(), `claude://resume?session=${FREE}`);
+  assert.ok(world.opened().endsWith(`claude://resume?session=${FREE}`));
   assert.ok(session(key).terminal);
 });
 

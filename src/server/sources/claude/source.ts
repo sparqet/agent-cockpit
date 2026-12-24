@@ -1,4 +1,4 @@
-import type { ChatPage, PlanUsage, Status, SubAgent, Task } from '../../../shared/types.ts';
+import type { ChatPage, PlanUsage, Reach, Status, SubAgent, Task } from '../../../shared/types.ts';
 import type { Paths } from '../../config.ts';
 import type { Store } from '../../store.ts';
 import { HistoryIndex } from '../history-index.ts';
@@ -87,6 +87,13 @@ function isHelperRun(history?: History): boolean {
   return !history?.mission || history.headless === true || SCRATCHPAD.test(history.cwd ?? '');
 }
 
+/** One conversation, never a copy: a message goes to whoever holds the session, or nowhere. */
+function reachOf({ desktop, live }: Facts): Reach {
+  if (live?.status === 'waiting') return 'none';
+  if (desktop?.appId) return 'desktop';
+  return !live || live.status === 'unknown' ? 'resume' : 'none';
+}
+
 export function observeClaude(id: string, facts: Facts): Observed | undefined {
   const { history, desktop, live } = facts;
   if (!desktop && !live && isHelperRun(history)) return undefined;
@@ -118,7 +125,7 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
     subAgents: settleSubAgents(history?.subAgents ?? [], running),
     pullRequests,
     leads: history?.leads,
-    reach: !running ? 'resume' : live.status === 'idle' ? 'copy' : 'none',
+    reach: reachOf(facts),
     canOpen: desktop !== undefined,
   };
 }
@@ -188,6 +195,11 @@ export class ClaudeSource implements Source {
   async messages(id: string, before?: number): Promise<ChatPage | undefined> {
     const path = this.#index.pathOf(id);
     return path ? readChat(path, before) : undefined;
+  }
+
+  /** Id that Claude Desktop gives to a session it knows. */
+  desktopId(id: string): string | undefined {
+    return this.#facts.get(id)?.desktop?.appId;
   }
 
   /** State of a running session, asked again rather than remembered. */

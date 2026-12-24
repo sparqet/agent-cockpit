@@ -30,6 +30,11 @@ export function fakeWorld() {
   symlinkSync(fileURLToPath(new URL('fake-claude.mjs', import.meta.url)), join(bin, 'claude'));
   // Nothing opens for real: the address is only noted.
   writeFileSync(join(bin, 'open'), `#!/bin/sh\necho "$1" >> '${root}/opened.txt'\n`, { mode: 0o755 });
+  // Claude Desktop is never touched: what would be typed there is noted, and the answer is chosen.
+  const answer = join(root, 'desktop-answer.txt');
+  writeFileSync(answer, 'sent');
+  const typist = `#!/bin/sh\ncat > '${root}/desktop-typed.json'\nprintf '{"result":"%s"}' "$(cat '${answer}')"\n`;
+  writeFileSync(join(bin, 'osascript'), typist, { mode: 0o755 });
   const previousPath = process.env.PATH;
   process.env.PATH = `${bin}${delimiter}${previousPath}`;
   process.env.FAKE_CLAUDE_HOME = folder('fake');
@@ -51,6 +56,16 @@ export function fakeWorld() {
     elsewhere: (sessionId: string, status: string) => {
       writeFileSync(join(folder('fake/running'), 'other.json'), JSON.stringify({ sessionId, status }));
     },
+    /** Declares a session that Claude Desktop knows. */
+    inDesktop: (sessionId: string, appId: string) => {
+      const file = join(folder('desktop/claude-code-sessions/account'), `${appId}.json`);
+      const session = { sessionId: appId, cliSessionId: sessionId, title: 'In Desktop', lastActivityAt: 1 };
+      writeFileSync(file, JSON.stringify(session));
+    },
+    /** Chooses how the next messages typed in Claude Desktop end. */
+    desktopAnswers: (result: string) => writeFileSync(answer, result),
+    typedInDesktop: () =>
+      JSON.parse(readFileSync(join(root, 'desktop-typed.json'), 'utf8')) as Record<string, string>,
     opened: () => readFileSync(join(root, 'opened.txt'), 'utf8').trim(),
     launches: () =>
       readFileSync(join(root, 'fake', 'launches.jsonl'), 'utf8')

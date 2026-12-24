@@ -28,14 +28,6 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
   const send = async () => {
     if (text.trim() && !busy && (await perform(() => api.send(session.key, text)))) setText('');
   };
-  /** Claude Desktop accepts no message from outside: it is copied, to be pasted there. */
-  const sendElsewhere = async () => {
-    const opened = await perform(async () => {
-      await navigator.clipboard.writeText(text);
-      return api.act(session.key, 'open');
-    });
-    if (opened) setText('');
-  };
   // Tab writes the first ready message, then the next one. After the last, it moves on as usual.
   const nextReply = text === '' ? replies[0] : replies[replies.indexOf(text) + 1 || replies.length];
   const takeReply = () => {
@@ -80,7 +72,7 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
         rows={1}
         value={text}
         placeholder={placeholder}
-        title={reach === 'copy' ? 'La suite se passe ici, dans une copie' : undefined}
+        title={reach === 'desktop' ? 'Envoyé dans cette même session, dans Claude Desktop' : undefined}
         aria-label={`Message pour ${session.title}`}
         disabled={busy || listening}
         autoFocus={autoFocus}
@@ -115,14 +107,14 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
           <Mic size={15} />
         </button>
       )}
-      {text && reach === 'copy' && session.canOpen && (
+      {reach === 'desktop' && !text && (
         <button
-          className="icon"
-          title="Copier le message et ouvrir cette session dans Claude, pour l’y coller"
+          className="icon mic"
+          title="Parler : ouvre cette session dans Claude, où se trouve son micro"
           disabled={busy}
-          onClick={() => void sendElsewhere()}
+          onClick={() => void perform(() => api.act(session.key, 'open'))}
         >
-          <ExternalLink size={14} />
+          <Mic size={15} />
         </button>
       )}
       {text && (

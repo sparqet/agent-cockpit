@@ -215,7 +215,7 @@ function buildSession(
       session.lastAt = Math.max(lastAt, Math.floor(terminal.lastOutput / 10_000) * 10_000);
     }
   }
-  session.canDictate = isClaude && ['direct', 'resume', 'copy'].includes(session.reach);
+  session.canDictate = isClaude && ['direct', 'resume'].includes(session.reach);
   const news = session.status === 'working' || session.lastAt > (marks.settledAt ?? 0);
   session.settled = marks.settledAt !== undefined && !news;
   return session;

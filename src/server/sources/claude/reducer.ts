@@ -63,13 +63,19 @@ export function isRelevant(line: Buffer): boolean {
   return !SKIPPED.test(line.toString('latin1', 0, 48));
 }
 
+/** What Claude Code and Claude Desktop add to the user's messages. */
+const INJECTED =
+  /<(system-reminder|local-command-[a-z]+|command-[a-z]+|task-notification|side-sessions-event|ci-monitor-event)\b[^>]*>[\s\S]*?<\/\1>/g;
+
 /** Text typed by a person, or undefined for tool results and injected context. */
 export function humanText(entry: Json): string | undefined {
   if (entry.isMeta === true || entry.isCompactSummary === true || entry.toolUseResult !== undefined) return;
   const origin = asString(asObject(entry.origin)?.kind);
   if (origin && origin !== 'human') return;
   const text = contentText(asObject(entry.message)?.content)
-    .replace(/<(system-reminder|local-command-[a-z]+|command-[a-z]+|task-notification)>[\s\S]*?<\/\1>/g, '')
+    .replace(INJECTED, '')
+    // Claude Desktop wraps what was pasted; the text itself is the user's message.
+    .replace(/^<\/?pasted_content id="\w+">$/gm, '')
     .trim();
   return text === '' || text.startsWith('[Request interrupted') ? undefined : text;
 }

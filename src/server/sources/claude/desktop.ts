@@ -9,6 +9,8 @@ import { asArray, asNumber, asObject, asString, type Json } from '../../lib/valu
 export interface DesktopSession {
   /** Id of the Claude Code session behind the Desktop one. */
   id: string;
+  /** Id the app itself uses for it, in its links. */
+  appId?: string;
   title?: string;
   cwd?: string;
   branch?: string;
@@ -39,8 +41,10 @@ export function parseDesktopSession(data: Json): DesktopSession | undefined {
   const summary = asObject(data.postTurnSummary);
   const category = asString(summary?.status_category);
   const box = asObject(data.answerBox);
+  const appId = asString(data.sessionId);
   return {
     id,
+    appId: appId && /^local_[\w-]+$/.test(appId) ? appId : undefined,
     title: asString(data.title),
     cwd: asString(data.cwd),
     branch: asString(data.branch),

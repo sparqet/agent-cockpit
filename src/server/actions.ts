@@ -11,6 +11,7 @@ import { run } from './lib/run.ts';
 import { asObject, asString } from './lib/values.ts';
 import type { CapySource } from './sources/capy/source.ts';
 import type { ClaudeSource } from './sources/claude/source.ts';
+import { desktopLink, typeInDesktop } from './sources/claude/type-in-desktop.ts';
 import { oneLine } from './lib/redact.ts';
 import { REMOTE_CONTROL, type AgentTerminal, type Terminals } from './terminals.ts';
 
@@ -98,6 +99,12 @@ export class Actions {
       terminal.send(message);
       return key;
     }
+    if (session.reach === 'desktop') {
+      const appId = this.#claude.desktopId(session.id);
+      if (!appId) throw new Refusal('Claude Desktop ne connaît plus cette session.');
+      await typeInDesktop(appId, message);
+      return key;
+    }
     return (await this.#continue(session, message)).key;
   }
 
@@ -149,14 +156,16 @@ export class Actions {
     if (terminal) this.#terminals.close(terminal.id);
   }
 
-  /** Shows a session in the Claude desktop app, with the link Claude Code itself uses. */
   /** Shows a session in Claude Desktop, which takes over the ones that run here. */
   async open(key: string): Promise<void> {
     const session = this.#session(key);
     if (!session.canOpen) throw new Refusal('Cette session ne peut pas s’ouvrir ailleurs pour l’instant.');
     const terminal = this.#terminals.forKey(key);
     if (terminal && !terminal.shared) await this.#release(session, terminal);
-    const { ok } = await run('open', [`claude://resume?session=${encodeURIComponent(session.id)}`]);
+    const appId = this.#claude.desktopId(session.id);
+    // A session that the app has never shown is brought in with the link Claude Code itself uses.
+    const link = appId ? desktopLink(appId) : `claude://resume?session=${encodeURIComponent(session.id)}`;
+    const { ok } = await run('open', [link]);
     if (!ok) throw new Refusal('Claude Desktop ne s’est pas ouvert.');
   }
 
@@ -205,7 +214,7 @@ export class Actions {
     return this.#terminals.start({ agent: program.id, command: [...program.command, ...args], cwd, key });
   }
 
-  /** Continues a session that does not run in the cockpit: itself when it is free, else a copy. */
+  /** Continues a session that nobody holds, in a terminal of the cockpit. */
   async #continue(session: Session, message?: string): Promise<AgentTerminal> {
     const program = this.#program(session.agent);
     if (!program.resume || !session.cwd) throw new Refusal('Cette session ne peut pas être reprise d’ici.');
@@ -218,21 +227,10 @@ export class Actions {
     const options = await this.#claudeOptions(session.title);
     const resume = program.resume(session.id);
     // Two processes writing one conversation lose messages: check again who holds it.
-    const status = await this.#claude.liveStatus(session.id);
-    if (status === undefined) {
-      return this.#run(program, [...options, ...resume, ...first], session.cwd, session.key);
+    if ((await this.#claude.liveStatus(session.id)) !== undefined) {
+      throw new Refusal('Cette session est ouverte dans une autre application. Écris-lui là-bas.');
     }
-    if (status !== 'idle') {
-      throw new Refusal(
-        'Cette session travaille dans une autre application. Ouvre-la là-bas pour lui écrire.',
-      );
-    }
-    const id = randomUUID();
-    const fork = ['--fork-session', '--session-id', id, '--name', session.title];
-    const copy = this.#run(program, [...options, ...resume, ...fork, ...first], session.cwd, `claude:${id}`);
-    // The copy takes over; the original comes back if something new happens there.
-    this.#hub.mark(session.key, { settled: true });
-    return copy;
+    return this.#run(program, [...options, ...resume, ...first], session.cwd, session.key);
   }
 
   /** Stops the agent of a window and waits until nobody holds the conversation. */

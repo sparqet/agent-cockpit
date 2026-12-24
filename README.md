@@ -72,19 +72,26 @@ your password or your tokens.
 
 "Other agents" show their terminal screen in the small window and are answered in the enlarged one.
 
-### Sessions open in another application
+### One session, seen in two places
 
-Two programs writing the same conversation lose messages. The cockpit therefore never types into a session
-that Claude Desktop or another terminal holds:
+A message always goes into the session itself. The cockpit never makes a copy, because two programs writing the
+same conversation lose messages.
 
-- **at rest there:** your message continues it in a copy, with the whole conversation;
-- **at work there:** the window shows its progress, and **Ouvrir** brings you to it.
+- **Sessions that Claude Desktop knows:** the cockpit opens the session there, pastes your message and presses
+  Enter, as you would. Claude comes to the front for a few seconds, then your page comes back. Enter is pressed
+  only when the window shows that very session and its box holds exactly your message. If you left a draft
+  there, nothing is touched.
+- **Sessions waiting for a permission or an answer there:** press **Ouvrir** and answer in Claude Desktop.
+- **Sessions held by another terminal:** the window shows their progress; answer in that terminal.
+- **Claude sessions that nobody holds:** the cockpit resumes them in one of its own terminals.
 
-Claude Desktop lets go of a session some time after its last answer. Your message then continues the session
-itself, not a copy.
+The first point needs macOS and its **Accessibility** permission, for the app that started the cockpit: your
+terminal, or Agent Cockpit itself. macOS asks for it at the first message. It lets that app control others, so
+you can remove it at any time in System Settings. Claude Desktop documents no way to receive a message from
+outside: if a release changes its window, the cockpit says that nothing was sent.
 
-To write in one session from both sides, turn on **Écrire aussi depuis Claude** in the settings, or press
-**activer le partage** under a conversation. Claude sessions started or continued here then use Claude Code's
+To write from Claude in the sessions that run in the cockpit, turn on **Écrire aussi depuis Claude** in the
+settings, or press **activer le partage** under a conversation. They then use Claude Code's
 [Remote Control](https://code.claude.com/docs/en/remote-control): they are open to Claude Desktop, claude.ai and
 the mobile app too, and Anthropic keeps their transcript on its servers. It is off by default.
 

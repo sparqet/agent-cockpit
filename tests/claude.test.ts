@@ -56,9 +56,12 @@ test('only what a person typed is a request', () => {
     said(1, 'Fix the bug'),
     said(2, 'injected', { isMeta: true }),
     said(3, '<system-reminder>context</system-reminder>'),
+    said(3, '<side-sessions-event>None of the sessions</side-sessions-event>'),
     said(4, 'from another session', { origin: { kind: 'peer' } }),
   ]);
   assert.equal(history.mission, 'Fix the bug');
+  const pasted = '\n\n<pasted_content id="b588">\nTwo\nlines\n</pasted_content id="b588">\n';
+  assert.equal(read([said(1, pasted)]).mission, 'Two lines');
 });
 
 test('a question stays open until it is answered', () => {
@@ -147,14 +150,18 @@ test('knows which Capy threads a session gives work to, not the ones it only rea
   );
 });
 
-test('a session open elsewhere is never written to', () => {
+test('a message goes to whoever holds the session, never to a copy', () => {
   const history = read([said(1, 'Go')]);
-  const reach = (status?: 'idle' | 'busy' | 'waiting') =>
-    observeClaude('s1', { history, live: status && { id: 's1', status } })?.reach;
+  const app = parseDesktopSession({ cliSessionId: 's1', sessionId: 'local_1' });
+  const reach = (status?: 'idle' | 'busy' | 'waiting', desktop?: typeof app) =>
+    observeClaude('s1', { history, desktop, live: status && { id: 's1', status } })?.reach;
   assert.equal(reach(), 'resume');
-  assert.equal(reach('idle'), 'copy');
+  assert.equal(reach('idle'), 'none');
   assert.equal(reach('busy'), 'none');
   assert.equal(reach('waiting'), 'none');
+  assert.equal(reach(undefined, app), 'desktop');
+  assert.equal(reach('busy', app), 'desktop');
+  assert.equal(reach('waiting', app), 'none');
 });
 
 test('script runs, empty files and archived sessions get no window', () => {

@@ -22,11 +22,10 @@ interface Props {
 
 /** Which windows write in this conversation: the user may have it open in Claude too. */
 function Whereabouts({ session, attempt }: Pick<Props, 'session' | 'attempt'>) {
-  if (session.reach === 'copy') {
+  if (session.reach === 'desktop') {
     return (
       <p className="hint">
-        Claude Desktop garde cette session pour lui. Ce que tu écris ici continue dans une copie, avec toute
-        la conversation.
+        La même session que dans Claude Desktop. À l’envoi, Claude passe devant quelques secondes.
       </p>
     );
   }
