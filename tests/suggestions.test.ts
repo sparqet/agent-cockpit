@@ -75,5 +75,7 @@ test('reads the card Claude writes, and leaves the rest of the message', () => {
     state: 'Online.',
   });
   assert.deepEqual(readStanding('📍 Ready. → your OK').standing, { state: 'Ready.', waiting: 'Your OK' });
+  const twice = readStanding('📍 Shop.\n⏳ Paul reads.\n⏳ Capy tests.').standing;
+  assert.equal(twice?.waiting, 'Paul reads. Capy tests.');
   assert.equal(readStanding('The 📍 mark\n✅ done').standing, undefined);
 });

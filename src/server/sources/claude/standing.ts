@@ -15,7 +15,7 @@ Example:
 - ✅ Partial refunds work and are tested, but customers do not have them yet: the update is not online.
 - ⏳ Paul is checking the text of the e-mail that customers will receive.
 - 👉 Tell me if I can put the update online: the shop stays open meanwhile.
-The user runs many projects at once, has forgotten this one, and reads only the card. So it covers the whole work of the session, not only the last question, and is understood without the conversation: say who people are and what things do, give the result itself, no jargon, no file names, no bare pull request numbers. Plain full sentences in the language of the conversation, 200 characters at most for each. Leave ⏳ out when nothing is awaited. Leave 👉 out when the work goes on, or is over, without the user: an offer or an optional idea is not for the card. During long work, write the card again at each important step. Leave it out only when the answer must be pure data. The rest of the answer stays as usual.`;
+The user runs many projects at once, has forgotten this one, and reads only the card. So it covers the whole work of the session, not only the last question, and is understood without the conversation: say who people are and what things do, give the result itself, no jargon, no file names, no bare pull request numbers. Plain full sentences in the language of the conversation, 200 characters at most for each. Leave ⏳ out when nothing is awaited. Leave 👉 out when the work goes on, or is over, without the user: an offer or an optional idea is not for the card. What another session, agent or person takes care of goes in ⏳ with its name, even when this work cannot go on without it: « tell me when it is finished » is never a 👉. During long work, write the card again at each important step. Leave it out only when the answer must be pure data. The rest of the answer stays as usual.`;
 
 const MARKS = { '📍': 'topic', '✅': 'state', '⏳': 'waiting', '👉': 'todo' } as const;
 const START = /^[\s>*-]*📍/u;
@@ -36,8 +36,11 @@ export function readStanding(message: string): { standing?: Standing; rest: stri
     }
     // The same marks elsewhere in the answer mean something else.
     const [, mark, text] = (inCard && ITEM.exec(line)) || [];
-    if (mark && text && standing) standing[MARKS[mark as keyof typeof MARKS]] = sentence(plain(text).trim());
-    else if (line.trim() !== '') inCard = false;
+    if (mark && text && standing) {
+      const part = MARKS[mark as keyof typeof MARKS];
+      // Two things can be awaited, each on its line.
+      standing[part] = sentence([standing[part], plain(text).trim()].filter(Boolean).join(' '));
+    } else if (line.trim() !== '') inCard = false;
     return !mark;
   });
   // « Nothing to do » must not call the user.
