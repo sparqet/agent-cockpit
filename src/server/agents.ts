@@ -87,7 +87,7 @@ export async function claudeSignIn(): Promise<ClaudeSignIn> {
   }
 }
 
-/** Agents offered in the interface: the installed ones, then the ones that could be. */
+/** Agents that run on this computer, installed or not yet. */
 export async function listAgents(config: Config): Promise<Agent[]> {
   const agents = programs(config).map(({ id, name, command, prompt, install }): Agent => ({
     id,
@@ -104,7 +104,7 @@ export async function listAgents(config: Config): Promise<Agent[]> {
     if (signIn === 'billed')
       claude.note = 'Claude Code est relié à une clé API facturée, pas à ton abonnement.';
   }
-  return agents.sort((a, b) => Number(b.installed) - Number(a.installed));
+  return agents;
 }
 
 /** Command of the Capy MCP server: the configured one, or the one of the Capy skill. */

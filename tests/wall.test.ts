@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Session } from '../src/shared/types.ts';
-import { inFeatures, inSections, toCards } from '../src/web/lib/wall.ts';
+import { countAgents, inFeatures, inSections, latestAgents, toCards } from '../src/web/lib/wall.ts';
 
 const session = (key: string, patch: Partial<Session> = {}) =>
   ({ key, status: 'done', leads: [], pinned: false, lastAt: 0, ...patch }) as unknown as Session;
@@ -59,4 +59,16 @@ test('a feature holds its sessions, each at its place, until they are finished',
     [['Wallet', 'early', 'late']],
   );
   assert.deepEqual(others.map((card) => card.session.key).sort(), ['alone', 'over']);
+});
+
+test('counts the agents a thread gave work to, those at work first', () => {
+  const agent = (id: string, status: 'running' | 'done') => ({ id, title: id, status });
+  const done = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((id) => agent(id, 'done'));
+  assert.equal(countAgents([agent('x', 'running'), ...done]), '1 sous-agent au travail, 9 ont fini');
+  assert.equal(countAgents([agent('x', 'running'), agent('y', 'running')]), '2 sous-agents au travail');
+  assert.equal(countAgents(done.slice(0, 1)), '1 sous-agent, il a fini');
+  assert.deepEqual(
+    latestAgents([...done, agent('x', 'running')]).map(({ id }) => id),
+    ['x', 'c', 'd', 'e', 'f', 'g', 'h', 'i'],
+  );
 });

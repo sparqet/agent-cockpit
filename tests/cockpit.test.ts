@@ -9,6 +9,7 @@ import { ClaudeSource } from '../src/server/sources/claude/source.ts';
 import { Store } from '../src/server/store.ts';
 import { Terminals } from '../src/server/terminals.ts';
 import type { Session } from '../src/shared/types.ts';
+import { fakeCapy } from './helpers/capy.ts';
 import { answered, fakeWorld, said, text, until, type World } from './helpers/world.ts';
 
 const FREE = '11111111-1111-4111-8111-111111111111';
@@ -21,6 +22,11 @@ let hub: Hub;
 let store: Store;
 let claude: ClaudeSource;
 let terminals: Terminals;
+const capy = fakeCapy({
+  capy_projects: 'project_1  Shop  team/shop@main',
+  capy_new:
+    'jam_09  [working]  New one\n    last activity 2026-01-03T10:00:00Z  model m-1  project project_1',
+});
 let cookie: string;
 let cwd: string;
 let stopped = false;
@@ -41,7 +47,7 @@ before(async () => {
     (terminal) => hub.terminalChanged(terminal),
     (terminal) => hub.terminalClosed(terminal),
   );
-  const actions = new Actions({ config, paths: world.paths, hub, terminals, claude });
+  const actions = new Actions({ config, paths: world.paths, hub, terminals, claude, capy: capy.source });
   const { token, port } = config.value;
   cookie = `cockpit=${token}`;
   app = await createApp({
@@ -62,6 +68,7 @@ before(async () => {
 after(async () => {
   terminals.closeAll();
   claude.stop();
+  capy.source.stop();
   await app.close();
   store.close();
   world.cleanUp();
@@ -260,3 +267,18 @@ async function waitForLaunch(message: string): Promise<string[]> {
   await until(() => find() !== undefined);
   return find() ?? [];
 }
+
+test('starts a Capy thread in one of its projects, with a request', async () => {
+  await request('POST', '/api/agents/refresh');
+  const offered = hub.state().agents.find(({ id }) => id === 'capy');
+  assert.deepEqual(offered?.places, [{ id: 'project_1', name: 'Shop' }]);
+  const empty = await request('POST', '/api/agents', { agent: 'capy', cwd: 'project_1', prompt: ' ' });
+  assert.equal(empty.statusCode, 409);
+  const started = await request('POST', '/api/agents', {
+    agent: 'capy',
+    cwd: 'project_1',
+    prompt: 'Add a page',
+  });
+  assert.equal(started.json<{ key: string }>().key, 'capy:jam_09');
+  assert.deepEqual(capy.calls().at(-1), ['capy_new', { project: 'project_1', text: 'Add a page' }]);
+});

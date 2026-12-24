@@ -1,4 +1,4 @@
-import type { Feature, Session, Status } from '../../shared/types.ts';
+import type { Feature, Session, Status, SubAgent } from '../../shared/types.ts';
 
 const HOUR = 60 * 60_000;
 const RECENT = 24 * HOUR;
@@ -123,4 +123,24 @@ export function ago(at: number, now: number): string {
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   return hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} j`;
+}
+
+const MAX_AGENTS = 8;
+
+/** « 2 sous-agents au travail, 5 ont fini » */
+export function countAgents(agents: SubAgent[]): string {
+  const running = agents.filter(({ status }) => status === 'running').length;
+  const over = agents.length - running;
+  const named = (count: number) => `${count} sous-agent${count > 1 ? 's' : ''}`;
+  if (running === 0) return `${named(over)}, ${over > 1 ? 'tous ont fini' : 'il a fini'}`;
+  const rest = over > 0 ? `, ${over} ${over > 1 ? 'ont' : 'a'} fini` : '';
+  return `${named(running)} au travail${rest}`;
+}
+
+/** Those at work first, then the latest ones that are over. */
+export function latestAgents(agents: SubAgent[]): SubAgent[] {
+  const running = agents.filter(({ status }) => status === 'running');
+  const over = agents.filter(({ status }) => status !== 'running');
+  const room = Math.max(MAX_AGENTS - running.length, 0);
+  return [...running.slice(-MAX_AGENTS), ...(room > 0 ? over.slice(-room) : [])];
 }

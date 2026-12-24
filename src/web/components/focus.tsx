@@ -15,6 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { prefersStill, useStored } from '../lib/hooks.ts';
+import { countAgents, latestAgents } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, isStale, useCardRequest } from './card.tsx';
 import { Answers, hasAnswers } from './choices.tsx';
@@ -244,7 +245,7 @@ export function Focus(props: Props) {
                       </button>
                       <span className="summary-note">
                         {request.pending
-                          ? 'Claude l’écrit…'
+                          ? 'Il s’écrit…'
                           : stale
                             ? 'Il date d’avant la dernière réponse.'
                             : !summed && 'Cette session n’en a pas encore.'}
@@ -312,8 +313,9 @@ export function Focus(props: Props) {
             {subAgents.length > 0 && (
               <div>
                 <h3>Sous-agents</h3>
+                <p>{countAgents(subAgents)}</p>
                 <TaskList
-                  tasks={subAgents.slice(-8).map(({ title, status }) => ({
+                  tasks={latestAgents(subAgents).map(({ title, status }) => ({
                     title,
                     status: status === 'running' ? 'in_progress' : 'completed',
                   }))}

@@ -87,10 +87,11 @@ your password or your tokens.
 | ------------------------------ | ----------- | --------------------- | ------------------- | ------------ |
 | Existing sessions appear alone | ✅          | ✅                    | ✅                  | –            |
 | Live activity                  | ✅          | ✅                    | ✅ every 45 seconds | ✅ screen    |
-| Steps done and left            | ✅          | ✅                    | –                   | –            |
+| Steps done and left            | ✅          | ✅                    | its own sub-agents  | –            |
 | Knows when it needs you        | ✅          | errors only           | ✅                  | –            |
-| Start from the cockpit         | ✅          | ✅                    | –                   | ✅           |
+| Start from the cockpit         | ✅          | ✅                    | ✅ in a project     | ✅           |
 | Send from the small window     | ✅          | ✅ when it is stopped | ✅                  | –            |
+| Summary with the four marks    | ✅          | –                     | ✅ once asked       | –            |
 | Its real terminal              | ✅          | ✅                    | –                   | ✅           |
 | Its own voice dictation        | ✅          | –                     | –                   | –            |
 
@@ -109,6 +110,8 @@ same conversation lose messages.
 - **Sessions waiting for a permission or an answer there:** press **Ouvrir** and answer in Claude Desktop.
 - **Sessions held by another terminal:** the window shows their progress; answer in that terminal.
 - **Claude sessions that nobody holds:** the cockpit resumes them in one of its own terminals.
+- **Capy threads:** the message goes to the thread through Capy's own service. Capy reads it once its work
+  under way is over. **Nouvel agent** opens a new thread in one of your Capy projects, on Capy's credits.
 
 The first point needs macOS and its **Accessibility** permission, for the app that started the cockpit: your
 terminal, or Agent Cockpit itself. macOS asks for it at the first message. It lets that app control others, so
@@ -135,6 +138,10 @@ The window shows that card with the same marks. It is always the latest one: Cla
 answer, and after each step of a long piece of work, so there is nothing to refresh. The conversation in the cockpit leaves it out, so that you
 do not read it twice; Claude Desktop shows all that Claude writes, the card included. A session with something
 for you to do goes to **À toi**, and is counted on **Faire le point**.
+
+Capy has no setting of that kind. **Demander le résumé** on a Capy thread sends the request with the way to
+write the card, and asks Capy to start its next answers in that thread with it too. So one request is enough
+for a thread, as long as Capy keeps to it.
 
 **Demander le résumé** asks a session that has none yet to write it: one you have not written to since the
 setting was turned on. When an answer came without its card, a thin line says that the card tells an earlier

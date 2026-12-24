@@ -2,7 +2,7 @@ import type { Task } from '../../../shared/types.ts';
 import { oneLine } from '../../lib/redact.ts';
 import { asArray, asNumber, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
 import { parseClosing } from './closing.ts';
-import { readStanding } from './standing.ts';
+import { readStanding } from '../standing.ts';
 import { described } from './tools.ts';
 import { userMessage } from './user-message.ts';
 import { isCardRequest } from '../../../shared/requests.ts';

@@ -4,7 +4,7 @@ import { clip, oneLine, redact } from '../../lib/redact.ts';
 import { asArray, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
 import { isCardRequest } from '../../../shared/requests.ts';
 import { isRelevant } from './reducer.ts';
-import { readStanding } from './standing.ts';
+import { readStanding } from '../standing.ts';
 import { SILENT_TOOLS, toolName, toolSummary } from './tools.ts';
 import { userMessage } from './user-message.ts';
 

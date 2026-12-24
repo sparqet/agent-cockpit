@@ -93,6 +93,7 @@ export function Conversation({ sessionKey, outgoing }: { sessionKey: string; out
   /** What was there when the window opened: only what comes after is written out. */
   const [first, setFirst] = useState<Set<string>>();
   const [older, setOlder] = useState<ChatItem[]>([]);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [before, setBefore] = useState<number>();
   const [error, setError] = useState<string>();
 
@@ -129,9 +130,14 @@ export function Conversation({ sessionKey, outgoing }: { sessionKey: string; out
   }, []);
 
   const loadOlder = async () => {
-    const page = await api.messages(sessionKey, before);
-    setOlder((current) => [...page.items, ...current]);
-    setBefore(page.before);
+    setLoadingOlder(true);
+    try {
+      const page = await api.messages(sessionKey, before);
+      setOlder((current) => [...page.items, ...current]);
+      setBefore(page.before);
+    } finally {
+      setLoadingOlder(false);
+    }
   };
   const onScroll = () => {
     if (!box.current) return;
@@ -151,8 +157,8 @@ export function Conversation({ sessionKey, outgoing }: { sessionKey: string; out
     <div className="conversation" ref={box} onScroll={onScroll}>
       <div className="column">
         {before && (
-          <button className="soft" onClick={() => void loadOlder()}>
-            Messages précédents
+          <button className="soft" disabled={loadingOlder} onClick={() => void loadOlder()}>
+            {loadingOlder ? 'Lecture…' : 'Messages précédents'}
           </button>
         )}
         {shown.map((item) => (

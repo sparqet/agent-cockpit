@@ -1256,6 +1256,7 @@ kbd {
 }
 
 .dialog input,
+.dialog select,
 .dialog textarea {
   padding: 8px 10px;
   border: 1px solid var(--line);
@@ -1264,6 +1265,12 @@ kbd {
   color: var(--text);
   font-size: 14px;
   resize: vertical;
+}
+
+/* The system draws its own list otherwise, thinner than the fields around it. */
+.dialog select {
+  appearance: none;
+  cursor: pointer;
 }
 
 .dialog .primary {

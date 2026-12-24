@@ -116,6 +116,8 @@ export interface Agent {
   /** Shell command that installs it. */
   install?: string;
   note?: string;
+  /** Where it can be started, when it works in projects of its own service and not in a folder. */
+  places?: { id: string; name: string }[];
 }
 
 /** A group the user made for the sessions that work on the same thing. */

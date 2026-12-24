@@ -6,10 +6,11 @@ import type { Session } from '../shared/types.ts';
 import { claudeSignIn, isInstalled, listAgents, programs, type AgentProgram } from './agents.ts';
 import type { ConfigFile, Paths } from './config.ts';
 import type { Hub } from './hub.ts';
-import { Refusal } from './lib/errors.ts';
+import { errorText, Refusal } from './lib/errors.ts';
 import { run } from './lib/run.ts';
 import { asObject, asString } from './lib/values.ts';
 import type { CapySource } from './sources/capy/source.ts';
+import { sessionKey } from './sources/source.ts';
 import type { ClaudeSource } from './sources/claude/source.ts';
 import { desktopLink, typeInDesktop } from './sources/claude/type-in-desktop.ts';
 import { oneLine } from './lib/redact.ts';
@@ -74,13 +75,23 @@ export class Actions {
   }
 
   async refreshAgents(): Promise<void> {
-    this.#hub.setMeta({ agents: await listAgents(this.#config.value) });
+    const [local, capy] = await Promise.all([listAgents(this.#config.value), this.#capy?.describe()]);
+    const agents = capy ? [...local, capy] : local;
+    this.#hub.setMeta({ agents: agents.sort((a, b) => Number(b.installed) - Number(a.installed)) });
   }
 
   /** Starts a new agent in a folder. Returns the key of its window. */
   async start(agent: string, cwd: string, prompt: string): Promise<string> {
-    const program = this.#program(agent);
     const text = prompt.trim();
+    if (agent === this.#capy?.agent) {
+      if (!text) throw new Refusal('Écris ce que Capy doit faire : un fil commence par une demande.');
+      const id = await this.#capy.open(cwd, text).catch((error: unknown) => {
+        // Capy says why itself: no machine chosen for new threads, no credits left.
+        throw new Refusal(`Capy n’a pas ouvert le fil. ${oneLine(errorText(error), 300)}`);
+      });
+      return sessionKey(agent, id);
+    }
+    const program = this.#program(agent);
     const first = text && program.prompt ? program.prompt(text) : [];
     if (agent !== 'claude') return this.#run(program, first, cwd).key;
     await this.#requireSubscription();

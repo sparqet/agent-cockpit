@@ -1,4 +1,4 @@
-import type { ChatItem } from '../../../shared/types.ts';
+import type { ChatItem, SubAgent } from '../../../shared/types.ts';
 import { clip, oneLine, redact } from '../../lib/redact.ts';
 
 export interface CapyThread {
@@ -16,7 +16,20 @@ const HEAD = /^(jam_\w+)\s+\[(\w+)\]\s+(.*)$/;
 const DETAIL = /^\s+last activity (\S+)\s+model (\S+)\s+project (\S+)(.*)$/;
 const ASK = /^\s+asks \(([^)]*)\): (.*)$/;
 const MESSAGE = /^--- (\w+) · (.*?) · (\S*) · (\S+)$/;
-const PROJECT = /^(project_\w+)\s\s(.*?)\s\s(\S.*)?$/;
+const PROJECT = /^(project_\w+)\s\s(.*?)(?:\s\s(\S.*))?$/;
+const SUBAGENT = /^\s+subagent (\S+) \[(\w+)\] (.*)$/;
+const SUBAGENT_STATUSES: Record<string, SubAgent['status']> = {
+  working: 'running',
+  waiting: 'running',
+  failed: 'error',
+};
+
+export interface CapyProject {
+  id: string;
+  name: string;
+  /** First repository, as owner/name. */
+  repo?: string;
+}
 
 /** Reads the text answered by the `capy_threads` and `capy_status` tools. */
 export function parseThreads(output: string): CapyThread[] {
@@ -42,15 +55,21 @@ export function parseThreads(output: string): CapyThread[] {
   return threads;
 }
 
-/** Project id -> first repository (owner/name). */
-export function parseProjects(output: string): Map<string, string> {
-  const repos = new Map<string, string>();
-  for (const line of output.split('\n')) {
-    const match = PROJECT.exec(line);
-    const repo = match?.[3]?.split(',')[0]?.split('@')[0]?.trim();
-    if (match?.[1] && repo) repos.set(match[1], repo);
-  }
-  return repos;
+/** Reads the text answered by the `capy_projects` tool. */
+export function parseProjects(output: string): CapyProject[] {
+  return output.split('\n').flatMap((line) => {
+    const [, id, name = '', repos] = PROJECT.exec(line) ?? [];
+    const repo = repos?.split(',')[0]?.split('@')[0]?.trim();
+    return id ? [{ id, name: name.trim() || id, repo: repo || undefined }] : [];
+  });
+}
+
+/** Reads the agents a thread gave work to, in the text answered by the `capy_status` tool. */
+export function parseSubAgents(output: string): SubAgent[] {
+  return output.split('\n').flatMap((line) => {
+    const [, id, status = '', title = ''] = SUBAGENT.exec(line) ?? [];
+    return id ? [{ id, title: oneLine(title, 160), status: SUBAGENT_STATUSES[status] ?? 'done' }] : [];
+  });
 }
 
 /** Reads the text answered by the `capy_read` tool. */

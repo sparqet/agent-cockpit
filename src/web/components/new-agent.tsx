@@ -28,6 +28,10 @@ export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const agent = agents.find((candidate) => candidate.id === agentId);
+  const places = agent?.places;
+  const [place, setPlace] = useState('');
+  const where = places ? place || (places[0]?.id ?? '') : cwd.trim();
+  const ready = where !== '' && (!places || prompt.trim() !== '');
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -49,7 +53,7 @@ export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
         aria-label="Nouvel agent"
         onSubmit={(event) => {
           event.preventDefault();
-          void run(() => api.start(agentId, cwd.trim(), prompt));
+          void run(() => api.start(agentId, where, prompt));
         }}
       >
         <header>
@@ -93,21 +97,34 @@ export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
           </div>
         ) : (
           <>
-            <label>
-              Dossier
-              <input
-                list="folders"
-                value={cwd}
-                onChange={(event) => setCwd(event.target.value)}
-                placeholder="/chemin/du/projet"
-                required
-              />
-              <datalist id="folders">
-                {folders.map((folder) => (
-                  <option key={folder} value={folder} />
-                ))}
-              </datalist>
-            </label>
+            {places ? (
+              <label>
+                Projet
+                <select value={where} onChange={(event) => setPlace(event.target.value)} required>
+                  {places.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label>
+                Dossier
+                <input
+                  list="folders"
+                  value={cwd}
+                  onChange={(event) => setCwd(event.target.value)}
+                  placeholder="/chemin/du/projet"
+                  required
+                />
+                <datalist id="folders">
+                  {folders.map((folder) => (
+                    <option key={folder} value={folder} />
+                  ))}
+                </datalist>
+              </label>
+            )}
             {agent?.takesPrompt ? (
               <label>
                 Demande
@@ -116,13 +133,24 @@ export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
                   value={prompt}
                   autoFocus
                   onChange={(event) => setPrompt(event.target.value)}
-                  placeholder="Facultatif : tu peux aussi lui parler une fois la fenêtre ouverte"
+                  required={places !== undefined}
+                  placeholder={
+                    places
+                      ? `Ce que ${agent.name} doit faire`
+                      : 'Facultatif : tu peux aussi lui parler une fois la fenêtre ouverte'
+                  }
                 />
               </label>
             ) : (
               <p className="hint">Tu lui parleras dans son terminal, une fois la fenêtre ouverte.</p>
             )}
-            <button className="primary" disabled={busy || !cwd.trim()}>
+            {places && (
+              <p className="hint">
+                {agent?.name} ouvre un nouveau fil dans ce projet et travaille sur son propre service, avec
+                ses crédits.
+              </p>
+            )}
+            <button className="primary" disabled={busy || !ready}>
               Lancer {agent?.name}
             </button>
           </>

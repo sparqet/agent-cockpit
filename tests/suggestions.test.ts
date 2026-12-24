@@ -4,7 +4,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { Suggestions, type Suggestion } from '../src/server/sources/claude/suggestions.ts';
-import { readStanding, standingHook } from '../src/server/sources/claude/standing.ts';
+import { standingHook } from '../src/server/sources/claude/standing.ts';
+import { readStanding } from '../src/server/sources/standing.ts';
 import { fakeWorld, until, type World } from './helpers/world.ts';
 
 const OWN = {

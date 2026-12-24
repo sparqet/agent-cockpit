@@ -1,8 +1,9 @@
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
-import { ASK_CARD } from '../../shared/requests.ts';
+import { cardRequest } from '../../shared/requests.ts';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { countAgents } from '../lib/wall.ts';
 import { Answers, hasAnswers } from './choices.tsx';
 import { Progress } from './progress.tsx';
 
@@ -20,7 +21,7 @@ export interface CardRequest {
   ask: () => void;
 }
 
-/** Asking a Claude session to write its card again: one message, sent on the user's click. */
+/** Asking a session to write its summary again: one message, sent on the user's click. */
 export function useCardRequest(session: Session, withCard: boolean, attempt: Attempt): CardRequest {
   const [onItsWay, setOnItsWay] = useState(false);
   useEffect(() => {
@@ -30,12 +31,17 @@ export function useCardRequest(session: Session, withCard: boolean, attempt: Att
   }, [onItsWay]);
   const pending = onItsWay || session.briefing === true;
   const idle = session.status !== 'working' && !pending;
+  // Claude writes summaries once its setting is on; an agent reached through its service is told how in the request.
+  const able =
+    session.agent === 'claude' ? withCard && WRITABLE.includes(session.reach) : session.reach === 'remote';
   return {
-    can: withCard && session.agent === 'claude' && idle && WRITABLE.includes(session.reach),
+    can: able && idle,
     pending,
     ask: () => {
       setOnItsWay(true);
-      void attempt(() => api.send(session.key, ASK_CARD)).then((sent) => sent || setOnItsWay(false));
+      void attempt(() => api.send(session.key, cardRequest(session.agent))).then(
+        (sent) => sent || setOnItsWay(false),
+      );
     },
   };
 }
@@ -70,7 +76,7 @@ interface Props {
  * stands, what is awaited, and what the user has to do.
  */
 export function CardView({ session, request, attempt, full, onSent }: Props) {
-  const { status, title, mission, topic, headline, waiting, doing, tasks, ask, carded } = session;
+  const { status, title, mission, topic, headline, waiting, doing, tasks, subAgents, ask, carded } = session;
   const asked = session.request ?? mission;
   const state = headline === ask ? undefined : headline;
   const working = status === 'working';
@@ -105,7 +111,7 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
       )}
       {request.pending ? (
         <Line mark="✍️" quiet>
-          Claude écrit le résumé…
+          Le résumé s’écrit…
         </Line>
       ) : (
         (state ?? (ask ? undefined : resting)) && <Line mark={carded ? '✅' : ''}>{state ?? resting}</Line>
@@ -118,6 +124,11 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
         </div>
       )}
       {working && <Progress tasks={tasks} />}
+      {working && tasks.length === 0 && subAgents.some(({ status }) => status === 'running') && (
+        <Line mark="" quiet>
+          {countAgents(subAgents)}
+        </Line>
+      )}
       {request.can && !topic && !answers && (
         <button
           className="soft ask-card"

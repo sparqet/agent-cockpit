@@ -1,14 +1,28 @@
-import type { ChatPage, Status } from '../../../shared/types.ts';
+import { isCardRequest } from '../../../shared/requests.ts';
+import type { Agent, ChatItem, ChatPage, Status, SubAgent } from '../../../shared/types.ts';
 import { McpToolbox } from '../../lib/mcp.ts';
 import { closingQuestion, headline } from '../../lib/redact.ts';
+import type { Standing } from '../history.ts';
 import { sessionKey, type Observed, type Sink, type Source } from '../source.ts';
-import { parseMessages, parseProjects, parseThreads, type CapyThread } from './parse.ts';
+import { readStanding } from '../standing.ts';
+import {
+  parseMessages,
+  parseProjects,
+  parseSubAgents,
+  parseThreads,
+  type CapyProject,
+  type CapyThread,
+} from './parse.ts';
 
 const AGENT = 'capy';
 const WATCHED = 45_000;
 const UNATTENDED = 5 * 60_000;
 /** Threads whose latest messages are fetched at each refresh, to keep requests few. */
 const MAX_READS = 12;
+/** Enough to find the last answer, what was asked since, and the summary before it. */
+const LATEST = 6;
+/** The most the tool gives at once. */
+const PAGE = 100;
 const STATUSES: Record<string, Status> = {
   working: 'working',
   waiting: 'working',
@@ -16,28 +30,74 @@ const STATUSES: Record<string, Status> = {
   idle: 'done',
 };
 
-export function observeCapy(thread: CapyThread, repo?: string, lastMessage = ''): Observed {
-  const status = thread.needsUser ? 'attention' : (STATUSES[thread.status] ?? 'unknown');
-  const question = thread.question ?? closingQuestion(lastMessage);
+/** What the latest messages of a thread say about it. */
+interface Gist {
+  /** Last answer, without its summary. */
+  said?: string;
+  /** Summary of the last answer, unless something was asked since. */
+  standing?: Standing;
+  topic?: string;
+  /** Whether the cockpit's request for a summary is still unanswered. */
+  briefing?: boolean;
+  subAgents?: SubAgent[];
+}
+
+/** Capy has no setting that asks for a summary: it writes one when asked, then with each answer. */
+function gist(items: ChatItem[]): Gist {
+  const spoken = items.filter((item) => item.role !== 'tool' && item.text);
+  const last = spoken.at(-1);
+  const answers = spoken.filter((item) => item.role === 'agent').map((item) => readStanding(item.text ?? ''));
+  const answer = answers.at(-1);
+  return {
+    said: answer?.rest.trim() || undefined,
+    standing: last?.role === 'agent' ? answer?.standing : undefined,
+    topic: answers.findLast(({ standing }) => standing?.topic)?.standing?.topic,
+    briefing: last?.role === 'user' && isCardRequest(last.text ?? '') ? true : undefined,
+  };
+}
+
+export function observeCapy(thread: CapyThread, repo?: string, known: Gist = {}): Observed {
+  const { state, waiting, todo } = known.standing ?? {};
+  const own = STATUSES[thread.status] ?? 'unknown';
+  // A thread that rests with something for the user to do is waiting for them.
+  const status = thread.needsUser || (own === 'done' && todo) ? 'attention' : own;
   const fallback = {
     attention: 'Capy attend ta réponse',
     error: 'Le fil s’est terminé en erreur',
     working: thread.status === 'waiting' ? 'En pause, reprend tout seul' : 'Au travail',
   }[status as string];
+  const told = state ?? headline(known.said ?? '');
+  // The summary tells what to do to someone who forgot the rest; a question alone needs the conversation.
+  const question = todo ?? thread.question ?? closingQuestion(known.said ?? '');
   return {
     agent: AGENT,
     id: thread.id,
     title: thread.title,
+    topic: known.topic,
+    carded: state !== undefined ? true : undefined,
+    briefing: known.briefing === true && status === 'working' ? true : undefined,
     repo,
     model: thread.model,
     status,
-    headline: headline(lastMessage) || fallback,
+    headline: told || fallback,
+    waiting,
     ask: status === 'working' ? undefined : question,
     live: status === 'working',
     lastAt: thread.lastActivityAt,
+    subAgents: known.subAgents,
     reach: 'remote',
     canInterrupt: status === 'working',
   };
+}
+
+/** What the cockpit asked for its wall is not something the user said, and the summary is for the wall. */
+function shown(item: ChatItem): ChatItem[] {
+  if (item.role === 'user' && isCardRequest(item.text ?? '')) {
+    return [{ ...item, role: 'notice', text: 'Résumé demandé depuis le cockpit' }];
+  }
+  if (item.role !== 'agent') return [item];
+  const text = readStanding(item.text ?? '').rest.trim();
+  return text ? [{ ...item, text }] : [];
 }
 
 /**
@@ -48,9 +108,9 @@ export class CapySource implements Source {
   readonly agent = AGENT;
   readonly #tools: McpToolbox;
   readonly #isWatched: () => boolean;
-  readonly #lastMessages = new Map<string, { at: number; text?: string }>();
+  readonly #known = new Map<string, Gist & { at: number }>();
   #sink?: Sink;
-  #repos = new Map<string, string>();
+  #projects: CapyProject[] = [];
   #timer?: NodeJS.Timeout;
   #refreshedAt = 0;
 
@@ -77,16 +137,20 @@ export class CapySource implements Source {
   async refresh(): Promise<void> {
     this.#refreshedAt = Date.now();
     try {
-      if (this.#repos.size === 0) this.#repos = parseProjects(await this.#tools.call('capy_projects', {}));
+      await this.#readProjects();
       const threads = parseThreads(await this.#tools.call('capy_threads', { limit: 40 }));
       for (const thread of threads) this.#report(thread);
       const changed = threads
-        .filter((thread) => this.#lastMessages.get(thread.id)?.at !== thread.lastActivityAt)
+        .filter((thread) => this.#known.get(thread.id)?.at !== thread.lastActivityAt)
         .toSorted((a, b) => Number(b.status !== 'idle') - Number(a.status !== 'idle'));
       for (const thread of changed.slice(0, MAX_READS)) {
-        const { items } = await this.messages(thread.id, undefined, 25);
-        const text = items.findLast((item) => item.role === 'agent')?.text;
-        this.#lastMessages.set(thread.id, { at: thread.lastActivityAt, text });
+        const latest = gist(await this.#read(thread.id, LATEST, false));
+        // Only a thread at work has agents of its own to follow.
+        const busy = thread.status === 'working' || thread.status === 'waiting';
+        const subAgents = busy
+          ? parseSubAgents(await this.#tools.call('capy_status', { thread: thread.id }))
+          : undefined;
+        this.#known.set(thread.id, { ...latest, subAgents, at: thread.lastActivityAt });
         this.#report(thread);
         this.#sink?.messages(sessionKey(AGENT, thread.id));
       }
@@ -95,8 +159,17 @@ export class CapySource implements Source {
     }
   }
 
-  async messages(id: string, _before?: number, limit = 60): Promise<ChatPage> {
-    return { items: parseMessages(await this.#tools.call('capy_read', { thread: id, limit, tools: true })) };
+  /**
+   * The latest messages with the actions between them. Before those, what was said only: actions outnumber
+   * messages ten to one, and the tool takes seconds to go back through them, so they are read when asked for.
+   */
+  async messages(id: string, before?: number): Promise<ChatPage> {
+    if (before !== undefined) {
+      const spoken = await this.#read(id, PAGE, false);
+      return { items: spoken.filter((item) => (item.at ?? 0) < before).flatMap(shown) };
+    }
+    const latest = await this.#read(id, PAGE, true);
+    return { items: latest.flatMap(shown), before: latest.length < PAGE ? undefined : latest[0]?.at };
   }
 
   async send(id: string, text: string): Promise<void> {
@@ -104,13 +177,42 @@ export class CapySource implements Source {
     setTimeout(() => void this.refresh(), 2000).unref();
   }
 
+  /** Opens a new thread in one of the user's Capy projects. Returns its id. */
+  async open(project: string, text: string): Promise<string> {
+    const [thread] = parseThreads(await this.#tools.call('capy_new', { project, text }));
+    if (!thread) throw new Error('Capy n’a pas dit quel fil il a ouvert.');
+    this.#report(thread);
+    setTimeout(() => void this.refresh(), 2000).unref();
+    return thread.id;
+  }
+
   async interrupt(id: string): Promise<void> {
     await this.#tools.call('capy_stop', { thread: id });
     await this.refresh();
   }
 
+  /** Capy, as an agent that can be started: in one of its projects, not in a folder. */
+  async describe(): Promise<Agent> {
+    const agent = { id: AGENT, name: 'Capy', installed: true, signedIn: true, takesPrompt: true };
+    try {
+      await this.#readProjects();
+      return { ...agent, places: this.#projects.map(({ id, name }) => ({ id, name })) };
+    } catch {
+      return { ...agent, places: [], note: 'Capy ne répond pas : vérifie sa connexion.' };
+    }
+  }
+
+  async #readProjects(): Promise<void> {
+    if (this.#projects.length === 0)
+      this.#projects = parseProjects(await this.#tools.call('capy_projects', {}));
+  }
+
+  async #read(id: string, limit: number, tools: boolean): Promise<ChatItem[]> {
+    return parseMessages(await this.#tools.call('capy_read', { thread: id, limit, tools }));
+  }
+
   #report(thread: CapyThread): void {
-    const repo = this.#repos.get(thread.projectId ?? '');
-    this.#sink?.upsert(observeCapy(thread, repo, this.#lastMessages.get(thread.id)?.text));
+    const repo = this.#projects.find(({ id }) => id === thread.projectId)?.repo;
+    this.#sink?.upsert(observeCapy(thread, repo, this.#known.get(thread.id)));
   }
 }
