@@ -11,7 +11,11 @@ export function onMessages(key: string, listener: () => void): () => void {
 }
 
 function apply(state: CockpitState | undefined, event: ServerEvent): CockpitState | undefined {
-  if (event.type === 'state') return event.state;
+  if (event.type === 'state') {
+    // The cockpit was updated behind this page.
+    if (state && state.version !== event.state.version) location.reload();
+    return event.state;
+  }
   if (!state) return state;
   if (event.type === 'meta') return { sessions: state.sessions, ...event.meta };
   if (event.type !== 'sessions') return state;

@@ -111,6 +111,7 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
     tasks,
     subAgents: settleSubAgents(history?.subAgents ?? [], running),
     pullRequests,
+    leads: history?.leads,
     reach: !running ? 'resume' : live.status === 'idle' ? 'copy' : 'none',
     canOpen: desktop !== undefined,
   };

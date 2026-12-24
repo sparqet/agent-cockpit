@@ -7,17 +7,22 @@ import { Composer } from './composer.tsx';
 import { Conversation } from './conversation.tsx';
 import { TaskList } from './progress.tsx';
 import { StatusIcon } from './status.tsx';
+import { Threads } from './threads.tsx';
 import { Terminal } from './terminal.tsx';
 
 interface Props {
   session: Session;
-  agentName: string;
+  /** Sessions of other agents it gives work to. */
+  threads: Session[];
+  nameOf: (agent: string) => string;
+  onOpen: (key: string) => void;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
   onClose: () => void;
 }
 
 /** A window, enlarged. */
-export function Focus({ session, agentName, attempt, onClose }: Props) {
+export function Focus({ session, threads, nameOf, onOpen, attempt, onClose }: Props) {
+  const agentName = nameOf(session.agent);
   const { terminal, tasks, subAgents, pullRequests } = session;
   const hasHistory = session.mission !== undefined || !terminal;
   const [choice, setChoice] = useState<'conversation' | 'terminal'>();
@@ -89,6 +94,12 @@ export function Focus({ session, agentName, attempt, onClose }: Props) {
               <div>
                 <h3>Étapes</h3>
                 <TaskList tasks={tasks} />
+              </div>
+            )}
+            {threads.length > 0 && (
+              <div>
+                <h3>Fait travailler</h3>
+                <Threads threads={threads} nameOf={nameOf} onOpen={onOpen} />
               </div>
             )}
             {subAgents.length > 0 && (

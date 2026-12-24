@@ -16,6 +16,9 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
   what it is doing, what it asks, or how it ended. No invented percentage.
 - **Answers ready to send.** The agent's proposed replies wait in the box: <kbd>Tab</kbd> takes one,
   <kbd>Tab</kbd> again the next, <kbd>Enter</kbd> sends it.
+- **Your managers first.** When a Claude session gives work to Capy threads, they are listed in its window, and
+  the window stays under way until they finish. You talk to Claude.
+- **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.
 - **Your voice.** The microphone uses Claude Code's own dictation.
 - **Enlarge.** Click a window for the whole conversation, or the agent's real terminal.
 - **Any agent.** Claude, Codex, Gemini, Amp, OpenCode, Copilot, Cursor, Capy, or any command you add.
@@ -42,6 +45,12 @@ npm run build && npm run install-app
 ```
 
 This adds **Agent Cockpit** to `~/Applications`. The app runs this folder, so keep it where it is.
+
+To update, run this in the folder. A cockpit that already runs is replaced, unless one of its agents is at work:
+
+```bash
+git pull && npm install && npm start
+```
 
 The first time, press **Connecter Claude**: Claude Code opens its own sign-in page. The cockpit never sees
 your password or your tokens.
@@ -74,8 +83,8 @@ Sessions started from the cockpit have no such limit.
 ### Where ready answers come from
 
 The cockpit asks no model. It shows, in this order: the message Claude Code suggests in its own terminal, the
-answers Claude prepared when it ended its turn in Claude Desktop, then a plain "Oui, vas-y", "Continue" or
-"Réessaie" when only one fits. Claude Code's suggestions count slightly toward your plan, as in any terminal;
+answers Claude prepared when it ended its turn in Claude Desktop, then a plain answer such as "Oui, vas-y"
+or "Continue" when only one fits. Claude Code's suggestions count slightly toward your plan, as in any terminal;
 its `promptSuggestionEnabled` setting turns them off.
 
 ### Limits

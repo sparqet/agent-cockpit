@@ -2,22 +2,24 @@ import { Maximize2, Pin, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
-import { ago } from '../lib/wall.ts';
+import { ago, type Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { Composer } from './composer.tsx';
 import { Progress } from './progress.tsx';
 import { StatusIcon } from './status.tsx';
+import { Threads } from './threads.tsx';
 
 const SCREEN_LINES = 4;
+const MAX_THREADS = 3;
 
 interface Props {
-  session: Session;
-  agentName: string;
+  card: Card;
+  nameOf: (agent: string) => string;
   now: number;
   /** Set for a moment after the user acted on this window, or opened it. */
   fresh: boolean;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
-  onExpand: () => void;
+  onExpand: (key: string) => void;
 }
 
 /** The one thing to read: the step under way, or what the agent says. */
@@ -40,15 +42,17 @@ function Gist({ session }: { session: Session }) {
 }
 
 /** One small window: who works, on what, how far it got, and a way to answer. */
-export function Tile({ session, agentName, now, fresh, attempt, onExpand }: Props) {
+export function Tile({ card, nameOf, now, fresh, attempt, onExpand }: Props) {
+  const { session, threads, status } = card;
+  const expand = () => onExpand(session.key);
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     if (fresh) box.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [fresh]);
   return (
-    <article ref={box} className={`tile is-${session.status} ${fresh ? 'is-fresh' : ''}`}>
+    <article ref={box} className={`tile is-${status} ${fresh ? 'is-fresh' : ''}`}>
       <header>
-        <AgentLogo id={session.agent} name={agentName} />
+        <AgentLogo id={session.agent} name={nameOf(session.agent)} />
         <h2 title={session.title}>{session.title}</h2>
         <div className="tile-tools">
           <button
@@ -65,20 +69,21 @@ export function Tile({ session, agentName, now, fresh, attempt, onExpand }: Prop
           >
             <X size={14} />
           </button>
-          <button className="icon" title="Agrandir" onClick={onExpand}>
+          <button className="icon" title="Agrandir" onClick={expand}>
             <Maximize2 size={13} />
           </button>
         </div>
-        <StatusIcon status={session.status} />
+        <StatusIcon status={status} />
       </header>
-      <div className="tile-body" onClick={onExpand}>
+      <div className="tile-body" onClick={expand}>
         <p className="where">
           {session.project} · {ago(session.lastAt, now)}
         </p>
         <Progress tasks={session.tasks} />
         <Gist session={session} />
       </div>
-      <Composer session={session} attempt={attempt} onExpand={onExpand} />
+      <Threads threads={threads.slice(0, MAX_THREADS)} nameOf={nameOf} onOpen={onExpand} />
+      <Composer session={session} attempt={attempt} onExpand={expand} />
     </article>
   );
 }

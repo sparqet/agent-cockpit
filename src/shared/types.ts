@@ -20,6 +20,11 @@ export interface PullRequest {
   state?: string;
 }
 
+export interface Lead {
+  key: string;
+  at: number;
+}
+
 /**
  * How a message reaches a session.
  *
@@ -56,6 +61,8 @@ export interface Session {
   tasks: Task[];
   subAgents: SubAgent[];
   pullRequests: PullRequest[];
+  /** Sessions of other agents that this one gives work to, and when it last did. */
+  leads: Lead[];
   reach: Reach;
   /** Whether the session can be shown in its own application. */
   canOpen: boolean;
@@ -93,6 +100,8 @@ export interface PlanUsage {
 }
 
 export interface CockpitState {
+  /** Version of the server; a page built for another one reloads. */
+  version: string;
   sessions: Session[];
   agents: Agent[];
   usage?: PlanUsage;

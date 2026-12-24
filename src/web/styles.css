@@ -146,64 +146,94 @@ a {
   flex: 1;
 }
 
-.filters {
+.agents {
   display: flex;
-  gap: 2px;
+  gap: 6px;
 }
 
-.filters button {
-  height: 30px;
-  padding: 0 11px;
-  border-radius: 8px;
-  color: var(--soft);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.filters button.on {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 0 0 1px var(--line);
-}
-
-.filters b {
-  margin-left: 3px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.filter-attention b {
-  color: var(--attention);
-}
-
-.filter-working b {
-  color: var(--working);
-}
-
-.filter-done b {
-  color: var(--done);
-}
-
-.top select,
-.search {
-  height: 30px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  font-size: 13px;
-}
-
-.top select {
-  max-width: 180px;
-  padding: 0 8px;
-}
-
+.agents button,
+.checklist summary,
 .search {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--soft);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.agents button:hover,
+.checklist summary:hover {
+  border-color: var(--faint);
+}
+
+.agents b {
+  color: var(--faint);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.agents [aria-pressed='true'],
+.checklist summary.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--text);
+}
+
+.checklist {
+  position: relative;
+}
+
+.checklist summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.checklist > div {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  display: grid;
+  min-width: 200px;
+  max-height: 60vh;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 25%);
+  overflow-y: auto;
+}
+
+.checklist label,
+.checklist > div button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.checklist label:hover,
+.checklist > div button:hover {
+  background: var(--raised);
+}
+
+.checklist > div button {
+  color: var(--soft);
+}
+
+.checklist input {
+  accent-color: var(--accent);
+}
+
+.search {
   width: 180px;
-  padding: 0 8px;
   color: var(--faint);
 }
 
@@ -270,15 +300,28 @@ kbd {
   padding: 14px 18px 4px;
 }
 
-.section > h1 {
-  margin-bottom: 8px;
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 8px -4px;
+  padding: 2px 4px;
+  border-radius: 6px;
   color: var(--soft);
   font-size: 12px;
   font-weight: 600;
 }
 
-.section > h1 b {
+.section-title b {
   color: var(--state);
+}
+
+.section-title svg {
+  transition: transform 0.12s;
+}
+
+.section-title[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
 }
 
 .wall {
@@ -315,7 +358,7 @@ kbd {
 .tile {
   display: flex;
   flex-direction: column;
-  height: 164px;
+  min-height: 164px;
   border: 1px solid var(--line);
   border-radius: 11px;
   background: var(--surface);
@@ -382,10 +425,8 @@ kbd {
 }
 
 .tile-body {
-  flex: 1;
-  min-height: 0;
-  padding: 0 12px;
-  overflow: hidden;
+  flex: 1 0 auto;
+  padding: 0 12px 8px;
   cursor: pointer;
 }
 
@@ -463,6 +504,42 @@ kbd {
   overflow: hidden;
   color: var(--soft);
   font: 10.5px/1.45 var(--mono);
+}
+
+.threads {
+  padding: 4px 6px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.threads button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 3px 5px 3px 6px;
+  border-radius: 6px;
+  color: var(--soft);
+  font-size: 12px;
+  text-align: left;
+}
+
+.threads button:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.threads span:not(.status) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus aside .threads {
+  padding: 0;
+  border: 0;
 }
 
 /* Composer */

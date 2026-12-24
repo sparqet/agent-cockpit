@@ -43,6 +43,8 @@ export function fakeWorld() {
     },
     folder,
     signIn,
+    /** Makes the sessions started from now on stay at work. */
+    keepBusy: () => writeFileSync(join(root, 'fake', 'busy'), ''),
     /** Declares a session held by another application. */
     elsewhere: (sessionId: string, status: string) => {
       writeFileSync(join(folder('fake/running'), 'other.json'), JSON.stringify({ sessionId, status }));

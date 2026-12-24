@@ -1,4 +1,7 @@
+import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Session } from '../shared/types.ts';
+import { toggled } from './components/checklist.tsx';
 import { Focus } from './components/focus.tsx';
 import { NewAgent } from './components/new-agent.tsx';
 import { Tile } from './components/tile.tsx';
@@ -6,18 +9,31 @@ import { TopBar } from './components/top-bar.tsx';
 import { api } from './lib/api.ts';
 import { useCockpit } from './lib/cockpit.ts';
 import { useNow, useStored } from './lib/hooks.ts';
-import { arrange, FILTERS, inSections, isCurrent, matches, type Filter } from './lib/wall.ts';
+import { inSections, isCurrent, matches, toCards } from './lib/wall.ts';
 
 const ERROR_SHOWN = 7000;
 const FRESH_SHOWN = 2500;
 const isTyping = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input, textarea, select, .agent-terminal') !== null;
 
+/** Whether a value passes a filter. Choices that match nothing present are ignored, as is no choice. */
+function isChosen(value: string, chosen: string[], present: string[]): boolean {
+  const active = chosen.filter((choice) => present.includes(choice));
+  return active.length === 0 || active.includes(value);
+}
+
+function countBy(sessions: Session[], by: (session: Session) => string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const session of sessions) counts.set(by(session), (counts.get(by(session)) ?? 0) + 1);
+  return counts;
+}
+
 export function App() {
   const { state, connected } = useCockpit();
   const now = useNow();
-  const [filter, setFilter] = useStored<Filter>('filter', 'all');
-  const [project, setProject] = useStored('project', '');
+  const [agents, setAgents] = useStored<string[]>('agents', []);
+  const [projects, setProjects] = useStored<string[]>('projects', []);
+  const [folded, setFolded] = useStored<string[]>('folded', []);
   const [dark, setDark] = useStored('dark', matchMedia('(prefers-color-scheme: dark)').matches);
   const [search, setSearch] = useState('');
   const [all, setAll] = useState(false);
@@ -70,29 +86,15 @@ export function App() {
   const stopCreating = useCallback(() => setCreating(false), []);
 
   const sessions = useMemo(() => state?.sessions ?? [], [state]);
-  const projects = useMemo(
-    () => [...new Set(sessions.map((session) => session.project))].sort((a, b) => a.localeCompare(b)),
-    [sessions],
-  );
-  // A project can leave the list; its filter must not leave the wall empty for no visible reason.
-  const activeProject = projects.includes(project) ? project : '';
-  const inProject = sessions.filter((session) => !activeProject || session.project === activeProject);
-  const wall = inProject.filter((session) => all || search !== '' || isCurrent(session, now));
-  const older = inProject.length - wall.length;
-  const count = (name: Exclude<Filter, 'all'>) =>
-    wall.filter((session) => FILTERS[name].includes(session.status)).length;
-  const counts = {
-    all: wall.length,
-    attention: count('attention'),
-    working: count('working'),
-    done: count('done'),
-  };
-  const shown = arrange(
-    wall.filter(
-      (session) =>
-        (filter === 'all' || FILTERS[filter].includes(session.status)) &&
-        (search === '' || matches(session, search)),
-    ),
+  const current = sessions.filter((session) => all || search !== '' || isCurrent(session, now));
+  const older = sessions.length - current.length;
+  const agentCounts = countBy(current, (session) => session.agent);
+  const projectNames = [...countBy(current, (session) => session.project).keys()];
+  const shown = current.filter(
+    (session) =>
+      isChosen(session.agent, agents, [...agentCounts.keys()]) &&
+      isChosen(session.project, projects, projectNames) &&
+      (search === '' || matches(session, search)),
   );
   const names = new Map(state?.agents.map((agent) => [agent.id, agent.name]));
   const nameOf = (agent: string) => names.get(agent) ?? agent.charAt(0).toUpperCase() + agent.slice(1);
@@ -102,12 +104,14 @@ export function App() {
   return (
     <>
       <TopBar
-        counts={counts}
-        filter={filter}
-        onFilter={setFilter}
-        projects={projects}
-        project={activeProject}
-        onProject={setProject}
+        agents={[...agentCounts]
+          .map(([id, count]) => ({ id, name: nameOf(id), count }))
+          .sort((a, b) => a.name.localeCompare(b.name))}
+        chosenAgents={agents}
+        onAgents={setAgents}
+        projects={projectNames.sort((a, b) => a.localeCompare(b))}
+        chosenProjects={projects}
+        onProjects={setProjects}
         search={search}
         onSearch={setSearch}
         searchBox={searchBox}
@@ -144,24 +148,31 @@ export function App() {
           Première lecture de tes conversations : {state.reading.done} sur {state.reading.total}
         </div>
       )}
-      {inSections(shown).map(({ name, title, sessions: group }) => (
+      {inSections(toCards(shown)).map(({ name, title, cards }) => (
         <section key={name} className={`section is-${name}`}>
-          <h1>
-            {title} <b>{group.length}</b>
-          </h1>
-          <div className="wall">
-            {group.map((session) => (
-              <Tile
-                key={session.key}
-                session={session}
-                agentName={nameOf(session.agent)}
-                now={now}
-                fresh={session.key === fresh}
-                attempt={attempt}
-                onExpand={() => setFocused(session.key)}
-              />
-            ))}
-          </div>
+          <button
+            className="section-title"
+            aria-expanded={!folded.includes(name)}
+            onClick={() => setFolded(toggled(folded, name))}
+          >
+            <ChevronDown size={13} />
+            {title} <b>{cards.length}</b>
+          </button>
+          {!folded.includes(name) && (
+            <div className="wall">
+              {cards.map((card) => (
+                <Tile
+                  key={card.session.key}
+                  card={card}
+                  nameOf={nameOf}
+                  now={now}
+                  fresh={card.session.key === fresh}
+                  attempt={attempt}
+                  onExpand={setFocused}
+                />
+              ))}
+            </div>
+          )}
         </section>
       ))}
       {state && shown.length === 0 && <p className="empty">Aucune fenêtre ici.</p>}
@@ -174,7 +185,9 @@ export function App() {
         <Focus
           key={focusedSession.key}
           session={focusedSession}
-          agentName={nameOf(focusedSession.agent)}
+          threads={sessions.filter(({ key }) => focusedSession.leads.some((lead) => lead.key === key))}
+          nameOf={nameOf}
+          onOpen={setFocused}
           attempt={attempt}
           onClose={close}
         />

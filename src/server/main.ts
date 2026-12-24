@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Actions } from './actions.ts';
 import { capyCommand } from './agents.ts';
@@ -12,6 +11,7 @@ import { CodexSource } from './sources/codex/source.ts';
 import type { Source } from './sources/source.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
+import { codeVersion } from './version.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('../../dist', import.meta.url));
 
@@ -33,7 +33,8 @@ export async function startCockpit(): Promise<Cockpit> {
   const hub = new Hub(store, (session) => {
     if (config.value.notifications) notify(session);
   });
-  hub.setMeta({ notifications: config.value.notifications });
+  const version = codeVersion();
+  hub.setMeta({ version, notifications: config.value.notifications });
 
   const claude = new ClaudeSource(paths, store, {
     usage: (usage) => hub.setMeta({ usage }),
@@ -61,7 +62,9 @@ export async function startCockpit(): Promise<Cockpit> {
     actions,
     terminals,
     sources,
-    webRoot: existsSync(WEB_ROOT) ? WEB_ROOT : undefined,
+    version,
+    webRoot: WEB_ROOT,
+    quit: () => process.kill(process.pid, 'SIGTERM'),
   });
   await app.listen({ host: '127.0.0.1', port: config.value.port });
 

@@ -2,15 +2,17 @@ import { Bell, BellOff, Moon, Plus, Search, Sun } from 'lucide-react';
 import type { RefObject } from 'react';
 import type { PlanUsage } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
-import type { Filter } from '../lib/wall.ts';
+import { AgentLogo } from './agent-logo.tsx';
+import { Checklist, toggled } from './checklist.tsx';
 
 interface Props {
-  counts: Record<Filter, number>;
-  filter: Filter;
-  onFilter: (filter: Filter) => void;
+  agents: { id: string; name: string; count: number }[];
+  /** Agents to show; none means all of them. Same for projects. */
+  chosenAgents: string[];
+  onAgents: (agents: string[]) => void;
   projects: string[];
-  project: string;
-  onProject: (project: string) => void;
+  chosenProjects: string[];
+  onProjects: (projects: string[]) => void;
   search: string;
   onSearch: (search: string) => void;
   searchBox: RefObject<HTMLInputElement | null>;
@@ -20,13 +22,6 @@ interface Props {
   onTheme: () => void;
   onNew: () => void;
 }
-
-const LABELS: Record<Filter, string> = {
-  all: 'Tout',
-  attention: 'T’attendent',
-  working: 'En cours',
-  done: 'Terminés',
-};
 
 function Meter({ label, value }: { label: string; value?: number }) {
   if (value === undefined) return null;
@@ -42,30 +37,27 @@ function Meter({ label, value }: { label: string; value?: number }) {
 }
 
 export function TopBar(props: Props) {
-  const { counts, filter, usage, notifications, dark } = props;
+  const { usage, notifications, dark } = props;
   return (
     <header className="top">
-      <nav className="filters" aria-label="Filtrer par état">
-        {(Object.keys(LABELS) as Filter[]).map((name) => (
+      <nav className="agents" aria-label="Agents à afficher">
+        {props.agents.map(({ id, name, count }) => (
           <button
-            key={name}
-            className={`filter-${name} ${filter === name ? 'on' : ''}`}
-            onClick={() => props.onFilter(name)}
+            key={id}
+            aria-pressed={props.chosenAgents.includes(id)}
+            onClick={() => props.onAgents(toggled(props.chosenAgents, id))}
           >
-            {LABELS[name]} <b>{counts[name]}</b>
+            <AgentLogo id={id} name={name} size={16} />
+            {name} <b>{count}</b>
           </button>
         ))}
       </nav>
-      <select
-        value={props.project}
-        aria-label="Projet"
-        onChange={(event) => props.onProject(event.target.value)}
-      >
-        <option value="">Tous les projets</option>
-        {props.projects.map((name) => (
-          <option key={name}>{name}</option>
-        ))}
-      </select>
+      <Checklist
+        label="Projets"
+        options={props.projects}
+        checked={props.chosenProjects.filter((name) => props.projects.includes(name))}
+        onChange={props.onProjects}
+      />
       <label className="search">
         <Search size={14} />
         <input

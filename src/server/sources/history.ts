@@ -1,4 +1,4 @@
-import type { PullRequest, SubAgent, Task } from '../../shared/types.ts';
+import type { Lead, PullRequest, SubAgent, Task } from '../../shared/types.ts';
 import { headline, oneLine } from '../lib/redact.ts';
 import { closingQuestion } from './replies.ts';
 
@@ -33,12 +33,24 @@ export interface History {
   taskIds: string[];
   subAgents: SubAgent[];
   pullRequests: PullRequest[];
+  leads: Lead[];
+  /** Call that gave work to a thread only its result names. */
+  unnamedLead?: string;
 }
 
 const MAX_SUB_AGENTS = 40;
 
 export function emptyHistory(id: string): History {
-  return { id, lastAt: 0, turn: 'user', tasks: [], taskIds: [], subAgents: [], pullRequests: [] };
+  return {
+    id,
+    lastAt: 0,
+    turn: 'user',
+    tasks: [],
+    taskIds: [],
+    subAgents: [],
+    pullRequests: [],
+    leads: [],
+  };
 }
 
 export function touch(history: History, at: number): void {
@@ -51,6 +63,10 @@ export function agentSaid(history: History, text: string): void {
   if (text.trim() === '' || history.proposed) return;
   history.said = headline(text);
   history.question = closingQuestion(text);
+}
+
+export function lead(history: History, key: string): void {
+  history.leads = [...history.leads.filter((known) => known.key !== key), { key, at: history.lastAt }];
 }
 
 export function pushSubAgent(history: History, agent: SubAgent): void {

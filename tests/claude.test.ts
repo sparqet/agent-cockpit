@@ -106,6 +106,7 @@ test('without prepared answers, only the ones that cannot be wrong are proposed'
   assert.deepEqual(replies('All done.'), []);
   assert.deepEqual(suggestReplies({ status: 'error', unfinished: true }), ['Réessaie']);
   assert.deepEqual(suggestReplies({ status: 'idle', unfinished: true }), ['Continue']);
+  assert.deepEqual(suggestReplies({ status: 'attention', unfinished: true }), ['C’est fait, continue']);
 });
 
 test('a running process has the last word on the status', () => {
@@ -120,6 +121,30 @@ test('a running process has the last word on the status', () => {
   assert.equal(judge({ history, live: { ...live, status: 'waiting' } }).status, 'attention');
   assert.equal(judge({ history }).status, 'done');
   assert.equal(judge({ history: read([said(1, 'Go')]) }).status, 'idle');
+});
+
+test('knows which Capy threads a session gives work to, not the ones it only reads', () => {
+  const [one, two, three] = ['A', 'B', 'C'].map((letter) => `jam_${letter.repeat(26)}`);
+  const receipt = `NOT SENT (preview). To: Some thread (${three}, waiting), delivery queue`;
+  const history = read([
+    answered(1, [tool('t1', 'mcp__capy__capy_send', { thread: one, text: 'Go' })], null),
+    answered(2, [tool('t2', 'Bash', { command: `~/capy/capy.py read ${two} --limit 5` })], null),
+    answered(3, [tool('t3', 'Bash', { command: 'T=$(cat id); capy.py send $T --file p.md' })], null),
+    { ...said(4, ''), message: { content: [{ type: 'tool_result', tool_use_id: 't3', content: receipt }] } },
+    answered(5, [tool('t4', 'Bash', { command: 'cat old.log' })], null),
+    {
+      ...said(6, ''),
+      message: {
+        content: [
+          { type: 'tool_result', tool_use_id: 't4', content: receipt.replace(String(three), String(two)) },
+        ],
+      },
+    },
+  ]);
+  assert.deepEqual(
+    history.leads.map((lead) => lead.key),
+    [`capy:${one}`, `capy:${three}`],
+  );
 });
 
 test('a session open elsewhere is never written to', () => {

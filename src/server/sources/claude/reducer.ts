@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import type { Task } from '../../../shared/types.ts';
 import { oneLine } from '../../lib/redact.ts';
 import { asArray, asNumber, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
-import { agentSaid, newMission, pushSubAgent, touch, type History } from '../history.ts';
+import { agentSaid, lead, newMission, pushSubAgent, touch, type History } from '../history.ts';
 
 /** Bookkeeping lines, often large, that say nothing about the work. They start with their type. */
 const SKIPPED = /^\{"type":"(?!custom-title|pr-link|assistant|user|system)[a-z-]+"/;
@@ -16,6 +16,22 @@ export const SILENT_TOOLS = new Set([
   'TaskUpdate',
   'ToolSearch',
 ]);
+
+const CAPY_THREAD = /\bjam_\w{26}\b/g;
+/** Giving work to a Capy thread, or waiting for it, with its tools or its command; not just reading it. */
+const CAPY_TOOL = /__capy_(send|stop)$/;
+const CAPY_COMMAND = /\bcapy\S*\s+(send|wait|stop)\b/;
+/** What the Capy command prints before sending; it names the thread when the command itself did not. */
+const CAPY_RECEIPT = /\bTo: .*\((jam_\w{26}), \w+\), delivery/;
+
+function leadThreads(history: History, id: string, name: string, input: Json): void {
+  const command = asString(input.command) ?? '';
+  const isCommand = CAPY_COMMAND.test(command);
+  const text = CAPY_TOOL.test(name) ? asString(input.thread) : isCommand ? command : '';
+  const threads = new Set(text?.match(CAPY_THREAD));
+  for (const thread of threads) lead(history, `capy:${thread}`);
+  if (isCommand && threads.size === 0) history.unnamedLead = id;
+}
 
 /** A few words on what a tool call does, from the fields agents fill in for people. */
 export function toolSummary(name: string, input: Json): string {
@@ -148,6 +164,8 @@ function toolResult(history: History, block: Json, entry: Json): void {
   const id = asString(block.tool_use_id);
   if (!id) return;
   if (history.prompt?.id === id) history.prompt = undefined;
+  const thread = history.unnamedLead === id ? CAPY_RECEIPT.exec(contentText(block.content))?.[1] : undefined;
+  if (thread) lead(history, `capy:${thread}`);
   const agent = history.subAgents.find((candidate) => candidate.id === id);
   const launched = asString(asObject(entry.toolUseResult)?.status) === 'async_launched';
   if (agent && !launched) agent.status = block.is_error === true ? 'error' : 'done';
@@ -178,6 +196,7 @@ function assistant(history: History, entry: Json): void {
     const name = String(block.name);
     if (!name.endsWith('__wrap_up')) history.proposed = undefined;
     history.doing = described(name, input) ?? history.doing;
+    leadThreads(history, String(block.id), name, input);
     toolUse(history, String(block.id), name, input);
   }
 }

@@ -22,7 +22,7 @@ export class Hub implements Sink {
   readonly #onNeed: (session: Session) => void;
   readonly #schedule = coalesce<'flush'>(120, () => this.#flush());
   readonly #dirty = new Set<string>();
-  #meta: Meta = { agents: [], notifications: false };
+  #meta: Meta = { version: '', agents: [], notifications: false };
 
   constructor(store: Store, onNeed: (session: Session) => void) {
     this.#store = store;
@@ -186,6 +186,7 @@ function buildSession(
     tasks: observed?.tasks ?? [],
     subAgents: observed?.subAgents ?? [],
     pullRequests: observed?.pullRequests ?? [],
+    leads: observed?.leads ?? [],
     reach: observed?.reach ?? 'none',
     canOpen: observed?.canOpen === true && !terminal,
     canInterrupt: observed?.canInterrupt ?? false,

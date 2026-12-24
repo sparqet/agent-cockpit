@@ -1,4 +1,4 @@
-import type { ChatPage, PullRequest, Reach, Status, SubAgent, Task } from '../../shared/types.ts';
+import type { ChatPage, Lead, PullRequest, Reach, Status, SubAgent, Task } from '../../shared/types.ts';
 
 /** What a source knows about a session. */
 export interface Observed {
@@ -21,6 +21,7 @@ export interface Observed {
   tasks?: Task[];
   subAgents?: SubAgent[];
   pullRequests?: PullRequest[];
+  leads?: Lead[];
   reach: Reach;
   canOpen?: boolean;
   canInterrupt?: boolean;

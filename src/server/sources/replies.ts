@@ -27,5 +27,6 @@ export function suggestReplies(session: {
   if (proposed?.length) return proposed.slice(0, MAX_REPLIES);
   if (status === 'error') return ['Réessaie'];
   if (question) return OPEN_QUESTION.test(question) || CHOICE.test(question) ? [] : ['Oui, vas-y'];
-  return unfinished ? ['Continue'] : [];
+  if (!unfinished) return [];
+  return [status === 'attention' ? 'C’est fait, continue' : 'Continue'];
 }

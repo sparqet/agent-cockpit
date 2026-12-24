@@ -5,50 +5,71 @@ const RECENT = 24 * HOUR;
 /** Something left waiting stays on the wall longer than something finished. */
 const PENDING = 72 * HOUR;
 
-export type Filter = 'all' | 'attention' | 'working' | 'done';
-
-export const FILTERS: Record<Exclude<Filter, 'all'>, Status[]> = {
-  attention: ['attention', 'error'],
-  working: ['working'],
-  done: ['done'],
-};
-
 const RANK: Record<Status, number> = { attention: 0, error: 0, working: 1, done: 2, idle: 3, unknown: 3 };
+
+/** One window: a session, and the sessions of other agents it gives work to. */
+export interface Card {
+  session: Session;
+  threads: Session[];
+  /** State of the whole: an agent that rests while its threads work is not done. */
+  status: Status;
+}
 
 /** Whether a session deserves a window without being asked for. */
 export function isCurrent(session: Session, now: number): boolean {
   if (session.hidden) return false;
   if (session.pinned || session.live || session.terminal) return true;
   const age = now - session.lastAt;
-  return age < (FILTERS.attention.includes(session.status) ? PENDING : RECENT);
+  return age < (RANK[session.status] === 0 ? PENDING : RECENT);
 }
 
-/**
- * Windows in the order they are shown: pinned, then the ones that need the user, then the ones at
- * work. Working windows keep the order they started in, so that none moves while being read.
- */
-export function arrange(sessions: Session[]): Session[] {
-  return sessions.toSorted((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    if (RANK[a.status] !== RANK[b.status]) return RANK[a.status] - RANK[b.status];
-    if (a.status === 'working') return (b.startedAt ?? 0) - (a.startedAt ?? 0);
-    return b.lastAt - a.lastAt;
-  });
+/** Puts each session under the one that last gave it work, when both are shown. */
+export function toCards(sessions: Session[]): Card[] {
+  const shown = new Map(sessions.map((session) => [session.key, session]));
+  const leaders = new Map<string, { leader: Session; at: number }>();
+  for (const leader of sessions.toSorted((a, b) => a.lastAt - b.lastAt)) {
+    for (const { key, at } of leader.leads) {
+      const isFree = shown.get(key)?.pinned === false;
+      if (isFree && at >= (leaders.get(key)?.at ?? 0)) leaders.set(key, { leader, at });
+    }
+  }
+  return sessions
+    .filter((session) => !leaders.has(session.key))
+    .map((session) => {
+      const threads = session.leads.flatMap(({ key }) => {
+        const thread = leaders.get(key)?.leader === session ? shown.get(key) : undefined;
+        return thread ? [thread] : [];
+      });
+      return { session, threads: threads.toReversed(), status: overall(session, threads) };
+    });
 }
 
-const SECTIONS: { name: string; title: string; holds: (session: Session) => boolean }[] = [
-  { name: 'pinned', title: 'Épinglés', holds: (session) => session.pinned },
-  { name: 'attention', title: 'T’attendent', holds: ({ status }) => FILTERS.attention.includes(status) },
-  { name: 'working', title: 'En cours', holds: ({ status }) => FILTERS.working.includes(status) },
+function overall({ status }: Session, threads: Session[]): Status {
+  if (RANK[status] < RANK.done) return status;
+  return (['working', 'attention'] as const).find((name) => threads.some((t) => t.status === name)) ?? status;
+}
+
+/** Latest first, except windows at work: they keep their place, so that none moves while being read. */
+function byTime(a: Card, b: Card): number {
+  if (a.status === 'working' && b.status === 'working') {
+    return (b.session.startedAt ?? 0) - (a.session.startedAt ?? 0);
+  }
+  return b.session.lastAt - a.session.lastAt;
+}
+
+const SECTIONS: { name: string; title: string; holds: (card: Card) => boolean }[] = [
+  { name: 'pinned', title: 'Épinglés', holds: ({ session }) => session.pinned },
+  { name: 'attention', title: 'T’attendent', holds: ({ status }) => RANK[status] === 0 },
+  { name: 'working', title: 'En cours', holds: ({ status }) => status === 'working' },
   { name: 'done', title: 'Terminés', holds: () => true },
 ];
 
-/** Splits arranged windows into the groups shown on the wall, without the empty ones. */
-export function inSections(sessions: Session[]) {
-  const groups = Map.groupBy(sessions, (session) => SECTIONS.find(({ holds }) => holds(session))?.name);
+/** Groups of windows in the order they are shown, without the empty ones. */
+export function inSections(cards: Card[]) {
+  const groups = Map.groupBy(cards, (card) => SECTIONS.find(({ holds }) => holds(card))?.name);
   return SECTIONS.flatMap(({ name, title }) => {
-    const group = groups.get(name);
-    return group ? [{ name, title, sessions: group }] : [];
+    const group = groups.get(name)?.toSorted(byTime);
+    return group ? [{ name, title, cards: group }] : [];
   });
 }
 

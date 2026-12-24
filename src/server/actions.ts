@@ -116,6 +116,17 @@ export class Actions {
     else if (session.canInterrupt) this.#terminals.forKey(key)?.write(ESCAPE);
   }
 
+  /** Refuses while an agent started here is at work or waits for an answer: stopping would cut it. */
+  async requireNoWork(): Promise<void> {
+    for (const session of this.#hub.state().sessions) {
+      if (!session.terminal) continue;
+      const status = session.agent === 'claude' && (await this.#claude.liveStatus(session.id));
+      if (session.status === 'working' || status === 'busy' || status === 'waiting') {
+        throw new Refusal(`« ${session.title} » n’a pas fini.`);
+      }
+    }
+  }
+
   /** Stops the agent of a window; its conversation stays and can be resumed. */
   stop(key: string): void {
     const terminal = this.#terminals.forKey(key);

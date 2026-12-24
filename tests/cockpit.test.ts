@@ -22,6 +22,7 @@ let claude: ClaudeSource;
 let terminals: Terminals;
 let cookie: string;
 let cwd: string;
+let stopped = false;
 
 before(async () => {
   world = fakeWorld();
@@ -40,7 +41,17 @@ before(async () => {
   const actions = new Actions({ config, paths: world.paths, hub, terminals, claude });
   const { token, port } = config.value;
   cookie = `cockpit=${token}`;
-  app = await createApp({ port, token, hub, actions, terminals, sources: [claude] });
+  app = await createApp({
+    port,
+    token,
+    hub,
+    actions,
+    terminals,
+    sources: [claude],
+    version: 'v1',
+    webRoot: '',
+    quit: () => (stopped = true),
+  });
   await claude.start(hub);
   await until(() => hub.state().sessions.length === 2);
 });
@@ -140,6 +151,20 @@ test('a hidden window comes back when something new happens', async () => {
   world.transcript('app', FREE, [answered(120, [text('News')])]);
   await until(() => !session(`claude:${FREE}`).hidden);
   assert.equal(session(`claude:${FREE}`).headline, 'News');
+});
+
+test('makes room for a new version, but never cuts an agent at work', async () => {
+  assert.deepEqual((await request('GET', '/api/version')).json(), { version: 'v1' });
+  world.keepBusy();
+  const { key } = await act(FREE, 'resume');
+  await until(() => session(key).status === 'working');
+  const refused = await request('POST', '/api/quit');
+  assert.equal(refused.statusCode, 409);
+  assert.equal(stopped, false);
+  await act(FREE, 'stop');
+  await until(() => session(key).terminal === undefined);
+  assert.equal((await request('POST', '/api/quit')).statusCode, 200);
+  await until(() => stopped);
 });
 
 async function waitForLaunch(message: string): Promise<string[]> {

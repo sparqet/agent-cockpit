@@ -1,4 +1,3 @@
-import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
@@ -10,6 +9,7 @@ import { asString } from './lib/values.ts';
 import { protect } from './security.ts';
 import type { Source } from './sources/source.ts';
 import type { Terminals } from './terminals.ts';
+import { serveWeb } from './web-files.ts';
 
 const HEARTBEAT = 25_000;
 const MAX_MESSAGE = 200_000;
@@ -35,7 +35,10 @@ export interface AppDeps {
   actions: Actions;
   terminals: Terminals;
   sources: Source[];
-  webRoot?: string;
+  version: string;
+  webRoot: string;
+  /** Ends the program, once the answer has left. */
+  quit: () => void;
 }
 
 export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
@@ -49,6 +52,14 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
     if (error instanceof z.ZodError) return reply.code(400).send({ error: 'Demande invalide' });
     console.error('[cockpit]', error);
     return reply.code(500).send({ error: errorText(error) });
+  });
+
+  app.get('/api/version', () => ({ version: deps.version }));
+
+  app.post('/api/quit', async (_request, reply) => {
+    await actions.requireNoWork();
+    reply.raw.on('finish', deps.quit);
+    return { ok: true };
   });
 
   app.get('/api/events', (_request, reply) => stream(reply, hub));
@@ -125,7 +136,7 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
     });
   });
 
-  if (deps.webRoot) await app.register(fastifyStatic, { root: deps.webRoot });
+  serveWeb(app, deps.webRoot);
   return app;
 }
 

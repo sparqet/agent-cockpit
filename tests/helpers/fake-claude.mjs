@@ -1,6 +1,14 @@
 #!/usr/bin/env node
 // Stands in for Claude Code: same commands, same answers, no account and no network.
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 const home = process.env.FAKE_CLAUDE_HOME;
@@ -18,7 +26,8 @@ if (args[0] === 'auth') {
 } else {
   const sessionId = option('--session-id') ?? option('--resume');
   const file = join(running, `${process.pid}.json`);
-  writeFileSync(file, JSON.stringify({ sessionId, status: 'idle', cwd: process.cwd() }));
+  const status = existsSync(join(home, 'busy')) ? 'busy' : 'idle';
+  writeFileSync(file, JSON.stringify({ sessionId, status, cwd: process.cwd() }));
   writeFileSync(registry, '{}');
   appendFileSync(join(home, 'launches.jsonl'), `${JSON.stringify(args)}\n`);
   process.on('SIGHUP', () => {
