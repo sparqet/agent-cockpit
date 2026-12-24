@@ -3,6 +3,7 @@ import {
   Check,
   Clock3,
   Cloud,
+  Columns2,
   FolderPlus,
   Maximize2,
   MessagesSquare,
@@ -10,20 +11,22 @@ import {
   Pin,
   Undo2,
 } from 'lucide-react';
-import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
+import { memo, useContext, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Session, Size } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { useLeaving } from '../lib/leaving.ts';
 import { useLive } from '../lib/live.ts';
+import { useOutgoing } from '../lib/outgoing.ts';
 import { isNew, markSeen, useSeen } from '../lib/seen.ts';
-import { movingKey, setMoving, type Side } from '../lib/moving.ts';
+import type { Side } from '../lib/moving.ts';
 import { exactTime, foremost, sameCard, type Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, useCardRequest } from './card.tsx';
-import { Answers, hasAnswers } from './choices.tsx';
+import { hasAnswers, Question } from './choices.tsx';
 import { CloudNote } from './cloud.tsx';
 import { Composer } from './composer.tsx';
-import { Conversation, type Outgoing } from './conversation.tsx';
+import { Conversation } from './conversation.tsx';
+import { useDrag } from './drag.ts';
 import { Grip } from './grip.tsx';
 import { SessionTitle } from './session-title.tsx';
 import { StatusIcon } from './status.tsx';
@@ -55,6 +58,8 @@ interface Props {
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
   /** Enlarges a window; given where it is, it grows from there. */
   onExpand: (key: string, from?: DOMRect) => void;
+  /** Opens the session side by side with others. */
+  onBeside: (key: string) => void;
   /** Asks which feature this session belongs to. */
   onFile: (session: Session) => void;
   /** Puts the session with the finished ones, or back with the others. */
@@ -73,7 +78,7 @@ interface Props {
 function TileView(props: Props) {
   const { card, nameOf, when, fresh, withCard, attempt, onExpand, onFile, onSettle, onDrag, onDropped } =
     props;
-  const { comesBack, onLater } = props;
+  const { comesBack, onLater, onBeside } = props;
   const departing = useLeaving(card.session.key);
   const { session, threads, status } = card;
   const pr = session.pullRequests.at(-1);
@@ -84,7 +89,7 @@ function TileView(props: Props) {
   const screen = session.headline ? undefined : session.terminal?.screen;
   // The summary, or the discussion as it goes: the user answers from here and follows several at once.
   const [live, setLive] = useLive(session.key);
-  const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
+  const { outgoing, sending: shown, unsent } = useOutgoing();
   /** The height the summary had: the window keeps it when it turns to its discussion, so nothing jumps. */
   const [liveHeight, setLiveHeight] = useState<number>();
   const showLive = (on: boolean) => {
@@ -119,28 +124,11 @@ function TileView(props: Props) {
   const both = beside || under;
   const talking = both || (live && !screen);
   const sending = (text: string) => {
-    setOutgoing((sent) => [...sent, { at: Date.now(), text }]);
+    shown(text);
     markSeen(session);
     if (!both) showLive(true);
   };
-  // Where a window dragged over this one would go.
-  const [drop, setDrop] = useState<Side>();
-  const sideAt = (event: DragEvent): Side => {
-    const { left, width } = event.currentTarget.getBoundingClientRect();
-    const at = (event.clientX - left) / width;
-    // A window in a feature is already with others: one dropped on it joins them.
-    if (session.feature) return at < 0.5 ? 'before' : 'after';
-    return at < 0.3 ? 'before' : at > 0.7 ? 'after' : 'with';
-  };
-  const dragOver = (event: DragEvent) => {
-    const moving = movingKey();
-    if (!moving || moving === session.key) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.dataTransfer.dropEffect = 'move';
-    setDrop(sideAt(event));
-  };
-  const unsent = (text: string) => setOutgoing((sent) => sent.filter((one) => one.text !== text));
+  const { drop, lifted, target, handle } = useDrag({ session, box, along: 'x', onDrag, onDropped });
   const expand = () => onExpand(session.key, box.current?.getBoundingClientRect());
   /** A click on the summary enlarges the window; the end of a text selection there does not. */
   const read = () => {
@@ -148,8 +136,6 @@ function TileView(props: Props) {
     const selecting = selection && !selection.isCollapsed && box.current?.contains(selection.anchorNode);
     if (!selecting) expand();
   };
-  /** Whether the window is the one being dragged: it fades where it is, to show what moves. */
-  const [lifted, setLifted] = useState(false);
   useEffect(() => {
     if (fresh) box.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [fresh]);
@@ -157,6 +143,7 @@ function TileView(props: Props) {
     <article
       ref={box}
       data-key={session.key}
+      data-together={t.tile.together}
       className={[
         `tile is-${status}`,
         fresh ? 'is-fresh' : '',
@@ -170,37 +157,9 @@ function TileView(props: Props) {
       style={{ gridColumn: span > 1 ? `span ${span}` : undefined, height: size?.height } as CSSProperties}
       onPointerEnter={() => setOver(true)}
       onPointerLeave={() => setOver(false)}
-      onDragOver={dragOver}
-      onDragLeave={(event) => {
-        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
-          setDrop(undefined);
-      }}
-      onDrop={(event) => {
-        const moving = movingKey();
-        if (!moving || moving === session.key) return;
-        event.preventDefault();
-        event.stopPropagation();
-        setDrop(undefined);
-        onDropped(moving, session, sideAt(event));
-      }}
+      {...target}
     >
-      <header
-        draggable={!renaming}
-        onDragStart={(event) => {
-          event.dataTransfer.setData('text/plain', session.key);
-          event.dataTransfer.effectAllowed = 'move';
-          if (box.current) event.dataTransfer.setDragImage(box.current, 20, 16);
-          setMoving(session.key);
-          onDrag(session);
-          // After the browser took its picture of the window, which must stay plain.
-          requestAnimationFrame(() => setLifted(true));
-        }}
-        onDragEnd={() => {
-          setMoving();
-          onDrag(undefined);
-          setLifted(false);
-        }}
-      >
+      <header draggable={!renaming} {...handle}>
         <AgentLogo
           id={session.agent}
           name={nameOf(session.agent)}
@@ -251,6 +210,9 @@ function TileView(props: Props) {
             onClick={() => onSettle(session)}
           >
             {session.settled ? <Undo2 size={13} /> : <Check size={14} />}
+          </button>
+          <button className="icon" title={t.desk.open} onClick={() => onBeside(session.key)}>
+            <Columns2 size={13} />
           </button>
           <button className="icon" title={t.tile.enlarge} onClick={expand}>
             <Maximize2 size={13} />
@@ -324,9 +286,9 @@ function TileView(props: Props) {
               recent={!both}
               copied={inCloud}
             />
-            {!both && hasAnswers(session) && (
+            {!both && (session.ask || hasAnswers(session)) && (
               <div className="todo">
-                <Answers session={session} attempt={attempt} onSent={sending} />
+                <Question session={session} attempt={attempt} onSent={sending} />
               </div>
             )}
           </div>

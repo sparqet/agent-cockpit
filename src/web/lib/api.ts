@@ -2,11 +2,17 @@ import type { ChatPage, Later, Size } from '../../shared/types.ts';
 import { whileLeaving } from './leaving.ts';
 import { t, type Locale } from '../../shared/texts/index.ts';
 
+/** Browsers let a closed page finish small requests only: 64 kB in all, and a character takes up to 3 bytes. */
+const KEPT_ALIVE = 4000;
+
 async function call<Result>(method: string, path: string, body?: unknown): Promise<Result> {
+  const payload = body === undefined ? undefined : JSON.stringify(body);
   const response = await fetch(`/api${path}`, {
     method,
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: payload === undefined ? undefined : { 'content-type': 'application/json' },
+    body: payload,
+    // A message still leaves when the page is closed right after.
+    keepalive: payload !== undefined && payload.length < KEPT_ALIVE,
   });
   const result = (await response.json().catch(() => ({}))) as Result & { error?: string };
   if (!response.ok) throw new Error(result.error ?? t.page.failed(response.status));
@@ -45,6 +51,8 @@ export const api = {
   mark: (key: string, marks: Marks) => call<undefined>('PATCH', session(key), marks),
   rename: (key: string, title: string) => call<undefined>('PUT', `${session(key)}/title`, { title }),
   renameFeature: (from: string, to: string) => call<undefined>('PUT', '/features', { from, to }),
+  /** Takes a feature away. Gives the sessions that were in it: they stay on the wall. */
+  undoFeature: (name: string) => call<{ keys: string[] }>('DELETE', `/features/${encodeURIComponent(name)}`),
   start: (agent: string, cwd: string, prompt: string, feature?: string): Target =>
     call('POST', '/agents', { agent, cwd, prompt, feature }),
   signIn: (agent: string): Target => call('POST', `/agents/${agent}/sign-in`, {}),

@@ -340,6 +340,14 @@ test('features are made, joined, renamed and gone with their last session', asyn
   await put(HELD, 'KYC');
   assert.deepEqual(names(), ['KYC 1']);
   await until(() => session(`claude:${FREE}`).feature === undefined);
+  // Undone, it leaves its sessions in none and says which they were, to take it back.
+  const undone = await app.inject({ method: 'DELETE', url: '/api/features/KYC', headers });
+  assert.deepEqual(
+    undone.json<{ keys: string[] }>().keys.toSorted(),
+    [`claude:${DESKTOP}`, `claude:${HELD}`].toSorted(),
+  );
+  assert.deepEqual(names(), []);
+  assert.equal(store.marks().get(`claude:${HELD}`)?.feature, undefined);
 });
 
 test('makes room for a new version, but never cuts an agent at work', async () => {

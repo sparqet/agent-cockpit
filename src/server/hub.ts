@@ -184,6 +184,11 @@ export class Hub implements Sink {
     this.#save(key, { ...(this.#marks.get(key) ?? { pinned: false }), title });
   }
 
+  /** The sessions under a feature, those the wall does not show included. */
+  inFeature(name: string): string[] {
+    return [...this.#marks].flatMap(([key, { feature }]) => (feature === name ? [key] : []));
+  }
+
   renameFeature(from: string, to: string): void {
     for (const [key, marks] of this.#marks)
       if (marks.feature === from) this.#save(key, { ...marks, feature: to });

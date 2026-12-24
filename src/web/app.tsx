@@ -1,8 +1,23 @@
-import { ChevronDown, Plus } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  Clock3,
+  Columns2,
+  Eye,
+  FolderPlus,
+  Keyboard,
+  ListChecks,
+  Moon,
+  Pin,
+  Plus,
+  Rows3,
+  Undo2,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Later, Session } from '../shared/types.ts';
 import { toggled } from './components/checklist.tsx';
 import { CardsBanner } from './components/cards-banner.tsx';
+import { Desk } from './components/desk.tsx';
 import { DropBar } from './components/drop-bar.tsx';
 import { FeatureBox } from './components/feature-box.tsx';
 import { FeaturePicker } from './components/feature-picker.tsx';
@@ -11,6 +26,8 @@ import { Glide } from './components/glide.tsx';
 import { GroupMessage } from './components/group-message.tsx';
 import { LaterPicker } from './components/later-picker.tsx';
 import { NewAgent } from './components/new-agent.tsx';
+import { Palette, type Command } from './components/palette.tsx';
+import { SessionRow } from './components/session-row.tsx';
 import { Shortcuts } from './components/shortcuts.tsx';
 import { Tile } from './components/tile.tsx';
 import { Toast, type Notice } from './components/toast.tsx';
@@ -20,11 +37,15 @@ import awaitingIcon from './icon-awaiting.svg?url';
 import restingIcon from './icon.svg?url';
 import { api } from './lib/api.ts';
 import { useCockpit } from './lib/cockpit.ts';
+import { MAX_PANES, withPane } from './lib/desk.ts';
 import { letGo, useHeld, useHolding } from './lib/held.ts';
+import { isTyping } from './lib/keys.ts';
 import { follow } from './lib/language.ts';
 import { backWhen } from './lib/later.ts';
 import type { Side } from './lib/moving.ts';
-import { prefersStill, useLasting, useNow, useStored } from './lib/hooks.ts';
+import { HELD_FOR, makeOutbox, type Answer } from './lib/outbox.ts';
+import { prefersStill, rememberSent, useLasting, useNow, useStored } from './lib/hooks.ts';
+import { isNew, useSeen } from './lib/seen.ts';
 import {
   ago,
   awaitsUser,
@@ -72,8 +93,8 @@ function placedTiles(): Placed[] {
     return { key: tile.dataset.key ?? '', left, top: top + window.scrollY, width, height };
   });
 }
-const isTyping = (target: EventTarget | null) =>
-  target instanceof Element && target.closest('input, textarea, select, .agent-terminal') !== null;
+
+const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure));
 
 /** Whether a value passes a filter. Choices that match nothing present are ignored, as is no choice. */
 function isChosen(value: string, chosen: string[], present: string[]): boolean {
@@ -94,6 +115,9 @@ export function App() {
   const [agents, setAgents] = useStored<string[]>('agents', []);
   const [projects, setProjects] = useStored<string[]>('projects', []);
   const [folded, setFolded] = useStored<string[]>('folded-groups', ['settled']);
+  /** One line per session, for a wall that holds many. What rests is folded there until the user unfolds it. */
+  const [compact, setCompact] = useStored('compact', false);
+  const [foldedRows, setFoldedRows] = useStored<string[]>('folded-rows', ['ready', 'settled']);
   const [dark, setDark] = useStored('dark', matchMedia('(prefers-color-scheme: dark)').matches);
   const [declined, setDeclined] = useStored('suggestions-declined', false);
   const [silent, setSilent] = useStored('standing-declined', false);
@@ -114,6 +138,12 @@ export function App() {
   const [fresh, setFresh] = useState<string>();
   const [notice, setNotice] = useState<Notice>();
   const [helping, setHelping] = useState(false);
+  /** The bar that goes anywhere and does anything. */
+  const [commanding, setCommanding] = useState(false);
+  /** The sessions side by side, kept for the next time, whether they are on screen, and the one in use. */
+  const [panes, setPanes] = useStored<string[]>('side-by-side', []);
+  const [desk, setDesk] = useState(false);
+  const [pane, setPane] = useState<string>();
   /** The window the keyboard is on, when the user goes through the wall with it. */
   const [cursor, setCursor] = useState<string>();
   /** Where the enlarged window comes from, when it comes from the wall. */
@@ -149,23 +179,39 @@ export function App() {
   }, [offline]);
 
   // A session that went away while it was enlarged leaves the wall in front.
-  const enlarged = state?.sessions.some(({ key }) => key === focused) ?? false;
+  const enlarged = desk || (state?.sessions.some(({ key }) => key === focused) ?? false);
   const asking =
-    creating || filing !== undefined || helping || writing !== undefined || delaying !== undefined;
+    creating ||
+    commanding ||
+    filing !== undefined ||
+    helping ||
+    writing !== undefined ||
+    delaying !== undefined;
   const create = useCallback((feature?: string) => {
     setJoining(feature);
     setCreating(true);
   }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey && !event.altKey && !event.shiftKey && event.key === 'k') {
+        event.preventDefault();
+        if (!asking) setCommanding(true);
+        return;
+      }
+      if (event.metaKey && event.key === 'z' && !isTyping(event.target) && takeBack.current()) {
+        event.preventDefault();
+        return;
+      }
       // From one enlarged session to its neighbour on the wall, without going back to the wall.
       const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-      if (focused && event.altKey && step !== 0) {
+      if (focused && event.altKey && step !== 0 && !asking) {
+        event.preventDefault();
+        // While taking stock, down goes to the next session that awaits the user.
+        if (step === 1 && seen) return goNext.current();
         const keys = [...document.querySelectorAll<HTMLElement>('.tile[data-key]')].map(
           (tile) => tile.dataset.key,
         );
         const target = keys[keys.indexOf(focused) + step];
-        event.preventDefault();
         if (target) switchTo(target);
         return;
       }
@@ -174,23 +220,23 @@ export function App() {
       if (event.key === 'n') create(alone);
       else if (event.key === '/') searchBox.current?.focus();
       else if (event.key === '?') setHelping(true);
+      else if (event.key === 'c') setCompact(!compact);
+      else if (event.key === 'b' && cursor === undefined) openDesk();
       else return;
       event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [focused, enlarged, asking, create, alone, switchTo]);
+  });
 
-  /** Runs an action, follows it to the window where it takes place, and shows why it failed. */
+  /** Runs an action, marks the window where it takes place, and shows why it failed. */
   const attempt = useCallback(async (action: () => Promise<{ key: string } | undefined>) => {
     try {
       const target = await action();
       setFresh(target?.key);
-      // The answer may come in another window: an enlarged one must not stay on the old conversation.
-      if (target) setFocused((current) => current && target.key);
       return true;
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(messageOf(failure));
       return false;
     }
   }, []);
@@ -204,6 +250,24 @@ export function App() {
     setSeen(undefined);
     setFocused(key);
   }, []);
+  /** Shows sessions side by side: those given, or the last ones that were. */
+  const openDesk = (keys = panes, inUse = keys[0]) => {
+    setPanes(keys);
+    setPane(inUse);
+    setDesk(true);
+    setFocused(undefined);
+    setSeen(undefined);
+  };
+  /** Side by side with others: the ones it was with, or the ones the user chooses next. */
+  const beside = (key: string) =>
+    openDesk(desk ? withPane(panes, key, pane) : panes.includes(key) ? panes : [key], key);
+  const besideNow = useRef(beside);
+  useEffect(() => {
+    besideNow.current = beside;
+  });
+  const openBeside = useCallback((key: string) => besideNow.current(key), []);
+  const closeDesk = useCallback(() => setDesk(false), []);
+  const stopCommanding = useCallback(() => setCommanding(false), []);
   const stopFiling = useCallback(() => setFiling(undefined), []);
   const stopCreating = useCallback(() => setCreating(false), []);
   const stopWriting = useCallback(() => setWriting(undefined), []);
@@ -283,6 +347,8 @@ export function App() {
         settle(session);
       } else if (event.key === 'l') {
         delay(session);
+      } else if (event.key === 'b') {
+        openBeside(session.key);
       } else return;
       event.preventDefault();
     };
@@ -294,7 +360,7 @@ export function App() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onPointer);
     };
-  }, [alone, asking, attempt, cursor, delay, enlarged, expand, sessions, settle]);
+  }, [alone, asking, attempt, cursor, delay, enlarged, expand, openBeside, sessions, settle]);
   const current = sessions.filter((session) => all || search !== '' || isCurrent(session, now));
   const older = sessions.length - current.length;
   const agentCounts = countBy(current, (session) => session.agent);
@@ -317,6 +383,7 @@ export function App() {
         ...split.others,
       ].filter((card) => awaitsUser(card) && !card.session.settled).length
     : 0;
+  useSeen();
   const held = useHeld();
   const sections = inSections(others, held);
   // The wall as it is shown, for the windows held where they are and the ones dropped beside another.
@@ -363,18 +430,65 @@ export function App() {
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (icon) icon.href = awaited > 0 ? awaitingIcon : restingIcon;
   }, [awaited]);
+  const focusedSession = sessions.find((session) => session.key === focused);
   const left = awaiting.filter((key) => key !== focused && !seen?.includes(key));
-  /** Shows the next session that awaits the user; after the last one, goes back to the wall. */
-  const next = () => {
+  /** Shows the next session that awaits the user; after the last one, goes back to the wall. Says what was done. */
+  const next = (done?: Notice) => {
     const [target] = left;
     setOrigin(undefined);
     setInstant(false);
     setSeen(focused ? [...(seen ?? []), focused] : []);
+    setDesk(false);
     setFocused(target);
-    if (target) return;
-    setSeen(undefined);
-    if (seen) setNotice({ text: t.page.reviewed });
+    if (!target) setSeen(undefined);
+    if (done) setNotice(done);
+    else if (!target && seen) setNotice({ text: t.page.reviewed });
   };
+  const deliver = async ({ key, message }: Answer) => {
+    setNotice((shown) => (shown?.answers === key ? undefined : shown));
+    rememberSent(key, message);
+    try {
+      setFresh((await api.send(key, message)).key);
+    } catch (failure) {
+      setError(t.page.notSent(titleOf(key), messageOf(failure)));
+      // It awaits the user again.
+      setSeen((before) => before?.filter((one) => one !== key));
+    }
+  };
+  const delivering = useRef(deliver);
+  const [outbox] = useState(() => makeOutbox((answer) => void delivering.current(answer)));
+  /** Goes back to the session whose answer has not left yet. Tells whether there was one. */
+  const undoAnswer = () => {
+    const answer = outbox.takeBack();
+    if (!answer) return false;
+    setNotice(undefined);
+    setOrigin(undefined);
+    setInstant(true);
+    setSeen((before) => before?.filter((key) => key !== answer.key) ?? []);
+    setFocused(answer.key);
+    return true;
+  };
+  /** Gives the enlarged session its answer and goes on: it leaves in a moment, unless the user takes it back. */
+  const answerAndGo = (message: string) => {
+    if (!focusedSession) return;
+    const { key, title, choices } = focusedSession;
+    const label = choices.find((choice) => choice.message === message)?.label ?? message;
+    outbox.hold({ key, message });
+    next({ text: t.page.answering(label, title), answers: key, undo: () => void undoAnswer() });
+  };
+  const onScreen = useRef(focused);
+  const goNext = useRef(next);
+  const takeBack = useRef(undoAnswer);
+  useEffect(() => {
+    delivering.current = deliver;
+    onScreen.current = focused;
+    goNext.current = next;
+    takeBack.current = undoAnswer;
+  });
+  useEffect(() => {
+    window.addEventListener('pagehide', outbox.flush);
+    return () => window.removeEventListener('pagehide', outbox.flush);
+  }, [outbox]);
   const withCard = state?.standing ?? false;
   const cardless = shown.filter(
     ({ agent, topic, settled, status, reach, choices }) =>
@@ -406,27 +520,43 @@ export function App() {
       else close();
     });
   };
+  /** Takes a feature made by mistake away: its sessions stay on the wall. */
+  const undoFeature = (name: string) =>
+    void attempt(async () => {
+      const { keys } = await api.undoFeature(name);
+      if (alone === name) setAlone(undefined);
+      setNotice({ text: t.feature.undone(name), undo: () => file(keys, name) });
+      return undefined;
+    });
   const written = split.groups.find(({ feature }) => feature.name === writing);
   const fileOne = useCallback((session: Session) => setFiling([session]), []);
-  const tile = (card: Card) => (
-    <Tile
-      key={card.session.key}
-      card={card}
-      nameOf={nameOf}
-      when={ago(card.session.lastAt, now)}
-      fresh={card.session.key === fresh}
-      cursor={card.session.key === cursor}
-      withCard={withCard}
-      attempt={attempt}
-      onExpand={expand}
-      onFile={fileOne}
-      onSettle={settle}
-      comesBack={card.session.later && backWhen(card.session.later, now, titleOf)}
-      onLater={delay}
-      onDrag={setDragged}
-      onDropped={dropped}
-    />
-  );
+  const tile = (card: Card) => {
+    const { key, lastAt, later } = card.session;
+    const shared = {
+      card,
+      nameOf,
+      when: ago(lastAt, now),
+      fresh: key === fresh,
+      cursor: key === cursor,
+      comesBack: later && backWhen(later, now, titleOf),
+      attempt,
+      onExpand: expand,
+      onBeside: openBeside,
+      onFile: fileOne,
+      onSettle: settle,
+      onLater: delay,
+      onDrag: setDragged,
+      onDropped: dropped,
+    };
+    return compact ? (
+      <SessionRow key={key} {...shared} />
+    ) : (
+      <Tile key={key} {...shared} withCard={withCard} />
+    );
+  };
+  const isFolded = (name: string) => (compact ? foldedRows : folded).includes(name);
+  const fold = (name: string) =>
+    compact ? setFoldedRows(toggled(foldedRows, name)) : setFolded(toggled(folded, name));
   /** The cockpit cannot replace itself while it runs: the user gets the command, and where to type it. */
   const takeUpdate = () => {
     const command = state?.update?.command;
@@ -450,7 +580,82 @@ export function App() {
   };
   const passOnSuggestions = (enabled: boolean) => attempt(() => api.suggestions(enabled));
   const askStanding = (enabled: boolean) => attempt(() => api.standing(enabled));
-  const focusedSession = sessions.find((session) => session.key === focused);
+  /** Same as attempt, for the enlarged session, which the user may have left when the action ends. */
+  const attemptHere = (action: () => Promise<{ key: string } | undefined>) =>
+    attempt(async () => {
+      try {
+        const target = await action();
+        // The answer may come in another window, which then takes its place.
+        if (target) setFocused((current) => (current === focused ? target.key : current));
+        return target;
+      } catch (failure) {
+        if (focused === undefined || onScreen.current === focused) throw failure;
+        // It awaits the user again, and the message must say which session it is about.
+        setSeen((before) => before?.filter((key) => key !== focused));
+        throw new Error(t.page.notSent(titleOf(focused), messageOf(failure)), { cause: failure });
+      }
+    });
+  const onDesk = panes.flatMap((key) => sessions.find((session) => session.key === key) ?? []);
+  const leaveDesk = (key: string) => {
+    const others = panes.filter((one) => one !== key);
+    setPanes(others);
+    if (pane === key) setPane(others[0]);
+    if (others.length === 0) setDesk(false);
+  };
+  const attemptIn = (key: string) => (action: () => Promise<{ key: string } | undefined>) =>
+    attempt(async () => {
+      const target = await action();
+      if (target && target.key !== key) setPanes(panes.map((one) => (one === key ? target.key : one)));
+      return target;
+    });
+  const inOrder = rail.flatMap(({ cards }) => cards.map(({ session }) => session));
+  const icon = 14;
+  const commands: Command[] = [
+    ...(awaited > 0 ? [{ name: t.bar.review, icon: <ListChecks size={icon} />, run: () => next() }] : []),
+    { name: t.common.newAgent, icon: <Plus size={icon} />, shortcut: 'N', run: () => create(alone) },
+    {
+      name: compact ? t.bar.tiles : t.bar.compact,
+      icon: <Rows3 size={icon} />,
+      shortcut: 'C',
+      run: () => setCompact(!compact),
+    },
+    { name: t.desk.title, icon: <Columns2 size={icon} />, shortcut: 'B', run: () => openDesk() },
+    ...split.groups.map(({ feature }) => ({
+      name: t.palette.onlyFeature(feature.name),
+      icon: <Eye size={icon} />,
+      run: () => setAlone(feature.name),
+    })),
+    ...(isAlone ? [{ name: t.feature.all, icon: <Eye size={icon} />, run: () => setAlone(undefined) }] : []),
+    { name: t.bar.dark, icon: <Moon size={icon} />, run: () => setDark(!dark) },
+    { name: t.bar.shortcuts, icon: <Keyboard size={icon} />, shortcut: '?', run: () => setHelping(true) },
+  ];
+  const actionsOf = (session: Session): Command[] => [
+    {
+      name: t.keys.beside,
+      icon: <Columns2 size={icon} />,
+      shortcut: 'B',
+      run: () => openBeside(session.key),
+    },
+    {
+      name: session.settled ? t.tile.putBack : t.tile.putAway,
+      icon: session.settled ? <Undo2 size={icon} /> : <Check size={icon} />,
+      shortcut: 'T',
+      run: () => settle(session),
+    },
+    {
+      name: session.later ? t.later.takeBack : t.palette.later,
+      icon: <Clock3 size={icon} />,
+      shortcut: 'L',
+      run: () => delay(session),
+    },
+    {
+      name: session.pinned ? t.tile.unpin : t.tile.pin,
+      icon: <Pin size={icon} />,
+      shortcut: 'P',
+      run: () => void attempt(() => api.mark(session.key, { pinned: !session.pinned })),
+    },
+    { name: t.tile.putInFeature, icon: <FolderPlus size={icon} />, run: () => fileOne(session) },
+  ];
   const claude = state?.agents.find((agent) => agent.id === 'claude');
 
   return (
@@ -486,7 +691,11 @@ export function App() {
         onTheme={() => setDark(!dark)}
         onNew={() => create(isAlone ? alone : undefined)}
         awaiting={awaited}
-        onReview={next}
+        onReview={() => next()}
+        compact={compact}
+        onCompact={() => setCompact(!compact)}
+        onDesk={() => openDesk()}
+        onCommand={() => setCommanding(true)}
       />
       {claude?.installed && !claude.signedIn && (
         <div className="banner">
@@ -539,46 +748,49 @@ export function App() {
       {state?.reading && (
         <div className="banner">{t.page.firstRead(t.common.of(state.reading.done, state.reading.total))}</div>
       )}
-      <Glide order={`${order} ${folded.join()}`}>
-        {groups.length > 0 && (
-          <div className="features">
-            {groups.map(({ feature, cards }) => (
-              <FeatureBox
-                key={feature.name}
-                feature={feature}
-                cards={cards}
-                folded={folded.includes(`feature:${feature.name}`)}
-                onFold={() => setFolded(toggled(folded, `feature:${feature.name}`))}
-                onRename={(name) => {
-                  void attempt(() => api.renameFeature(feature.name, name));
-                  if (alone === feature.name) setAlone(name.trim());
-                }}
-                alone={isAlone}
-                elsewhere={outOfSight}
-                onAlone={() => setAlone(isAlone ? undefined : feature.name)}
-                onAdd={() => create(feature.name)}
-                onWrite={() => setWriting(feature.name)}
-                onDrop={(key) => file([key], feature.name)}
-              >
-                {cards.map(tile)}
-              </FeatureBox>
-            ))}
-          </div>
-        )}
-        {sections.map(({ name, title, cards }) => (
-          <section key={name} className={`section is-${name}`}>
-            <button
-              className="section-title"
-              aria-expanded={!folded.includes(name)}
-              onClick={() => setFolded(toggled(folded, name))}
-            >
-              <ChevronDown size={13} />
-              {title} <b>{cards.length}</b>
-            </button>
-            {!folded.includes(name) && <Wall>{cards.map(tile)}</Wall>}
-          </section>
-        ))}
-      </Glide>
+      <div className={compact ? 'is-compact' : undefined}>
+        <Glide order={`${order} ${folded.join()} ${compact ? foldedRows.join() : ''}`}>
+          {groups.length > 0 && (
+            <div className="features">
+              {groups.map(({ feature, cards }) => (
+                <FeatureBox
+                  key={feature.name}
+                  feature={feature}
+                  cards={cards}
+                  folded={isFolded(`feature:${feature.name}`)}
+                  onFold={() => fold(`feature:${feature.name}`)}
+                  onRename={(name) => {
+                    void attempt(() => api.renameFeature(feature.name, name));
+                    if (alone === feature.name) setAlone(name.trim());
+                  }}
+                  alone={isAlone}
+                  elsewhere={outOfSight}
+                  onAlone={() => setAlone(isAlone ? undefined : feature.name)}
+                  onAdd={() => create(feature.name)}
+                  onWrite={() => setWriting(feature.name)}
+                  onBeside={() => openDesk(cards.slice(0, MAX_PANES).map(({ session }) => session.key))}
+                  onUndo={() => undoFeature(feature.name)}
+                  onDrop={(key) => file([key], feature.name)}
+                >
+                  {cards.map(tile)}
+                </FeatureBox>
+              ))}
+            </div>
+          )}
+          {sections.map(({ name, title, cards }) => (
+            <section key={name} className={`section is-${name}`}>
+              <button className="section-title" aria-expanded={!isFolded(name)} onClick={() => fold(name)}>
+                <ChevronDown size={13} />
+                {title} <b>{cards.length}</b>
+                {isFolded(name) && cards.some(({ session }) => isNew(session)) && (
+                  <i className="new-dot" title={t.news.mark} />
+                )}
+              </button>
+              {!isFolded(name) && <Wall>{cards.map(tile)}</Wall>}
+            </section>
+          ))}
+        </Glide>
+      </div>
       {loading && !offline && (
         <section className="section" aria-busy aria-label={t.page.loading}>
           <div className="wall">
@@ -636,12 +848,47 @@ export function App() {
           onSwitch={switchTo}
           review={seen && { rank: seen.length + 1, total: seen.length + left.length + 1 }}
           others={left.length}
-          onNext={next}
+          onNext={() => next()}
+          onAnswer={answerAndGo}
+          onBeside={(key) => (key ? openDesk([focusedSession.key, key], key) : beside(focusedSession.key))}
+          covered={asking}
           onOpen={expand}
-          attempt={attempt}
+          attempt={attemptHere}
           onSettle={settle}
           onLater={delay}
           onClose={close}
+        />
+      )}
+      {desk && !focusedSession && (
+        <Desk
+          sessions={onDesk}
+          rail={rail}
+          inUse={pane}
+          onUse={setPane}
+          onAdd={(key) => {
+            setPanes(
+              withPane(
+                onDesk.map((session) => session.key),
+                key,
+                pane,
+              ),
+            );
+            setPane(key);
+          }}
+          onRemove={leaveDesk}
+          onEnlarge={(key) => {
+            setDesk(false);
+            switchTo(key);
+          }}
+          nameOf={nameOf}
+          attemptIn={attemptIn}
+          onSettle={(session) => {
+            settle(session);
+            if (!session.settled && session.status !== 'working') leaveDesk(session.key);
+          }}
+          onLater={delay}
+          covered={asking}
+          onClose={closeDesk}
         />
       )}
       {dragged && (
@@ -669,7 +916,7 @@ export function App() {
           agents={state.agents}
           sessions={sessions}
           feature={joining}
-          attempt={attempt}
+          attempt={attemptHere}
           onClose={stopCreating}
         />
       )}
@@ -692,12 +939,28 @@ export function App() {
           onClose={stopDelaying}
         />
       )}
+      {commanding && (
+        <Palette
+          sessions={[...inOrder, ...sessions.filter((session) => !inOrder.includes(session))]}
+          commands={commands}
+          actionsOf={actionsOf}
+          nameOf={nameOf}
+          attempt={attempt}
+          onOpen={(key) => {
+            setDesk(false);
+            expand(key, tileOf(key)?.getBoundingClientRect());
+          }}
+          onSent={({ title }) => setNotice({ text: t.page.sentTo(title) })}
+          onQueued={({ title }) => setNotice({ text: t.page.keptFor(title) })}
+          onClose={stopCommanding}
+        />
+      )}
       {helping && <Shortcuts onClose={stopHelping} />}
       {notice && !error && (
         <Toast
           kind="good"
           notice={notice}
-          lasts={notice.undo ? UNDO_SHOWN : NOTICE_SHOWN}
+          lasts={notice.answers ? HELD_FOR : notice.undo ? UNDO_SHOWN : NOTICE_SHOWN}
           onClose={closeNotice}
         />
       )}

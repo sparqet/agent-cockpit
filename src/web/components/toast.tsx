@@ -6,6 +6,8 @@ import { t } from '../../shared/texts/index.ts';
 export interface Notice {
   text: string;
   undo?: () => void;
+  /** The session it tells an answer for, which has not left yet. */
+  answers?: string;
   /** Says why nothing was done, where the others say what was. */
   aside?: boolean;
 }

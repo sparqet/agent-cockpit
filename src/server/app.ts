@@ -37,6 +37,7 @@ const Prepared = z.object({ key: z.string(), id: z.string() });
 const Title = z.object({ title: z.string().max(200) });
 const Dictation = z.object({ step: z.enum(['listen', 'heard', 'quiet']), key: z.string().optional() });
 const Renaming = z.object({ from: z.string(), to: z.string().max(200) });
+const FeatureName = z.object({ name: z.string().max(200) });
 const Start = z.object({
   agent: z.string(),
   cwd: z.string(),
@@ -116,6 +117,10 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
     actions.renameFeature(from, to);
     return { ok: true };
   });
+
+  app.delete('/api/features/:name', (request) => ({
+    keys: actions.undoFeature(FeatureName.parse(request.params).name),
+  }));
 
   app.post('/api/dictation', async (request) => {
     const { step, key } = Dictation.parse(request.body);

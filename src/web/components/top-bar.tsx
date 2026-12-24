@@ -1,4 +1,15 @@
-import { ArrowUpCircle, Keyboard, Languages, ListChecks, Plus, Search, Settings, X } from 'lucide-react';
+import {
+  ArrowUpCircle,
+  Columns2,
+  Keyboard,
+  Languages,
+  ListChecks,
+  Plus,
+  Rows3,
+  Search,
+  Settings,
+  X,
+} from 'lucide-react';
 import type { RefObject } from 'react';
 import type { PlanUsage } from '../../shared/types.ts';
 import { AgentLogo } from './agent-logo.tsx';
@@ -41,6 +52,12 @@ interface Props {
   /** How many sessions await the user, and the way to go through them. */
   awaiting: number;
   onReview: () => void;
+  /** Whether each session takes one line only. */
+  compact: boolean;
+  onCompact: () => void;
+  /** Opens the sessions side by side, and the bar that goes anywhere. */
+  onDesk: () => void;
+  onCommand: () => void;
 }
 
 /** Shares of a limit from which its meter changes colour. */
@@ -129,12 +146,26 @@ export function TopBar(props: Props) {
           <kbd>/</kbd>
         )}
       </label>
+      <button className="field" title={t.bar.commandWhy} onClick={props.onCommand}>
+        <kbd>⌘K</kbd>
+      </button>
       <span className="spacer" />
       {props.update && (
         <button className="field is-update" title={t.bar.updateWhy(props.update)} onClick={props.onUpdate}>
           <ArrowUpCircle size={14} /> {t.bar.update}
         </button>
       )}
+      <button
+        className={`icon ${props.compact ? 'on' : ''}`}
+        title={props.compact ? t.bar.tilesWhy : t.bar.compactWhy}
+        aria-pressed={props.compact}
+        onClick={props.onCompact}
+      >
+        <Rows3 size={16} />
+      </button>
+      <button className="icon" title={t.desk.openWhy} onClick={props.onDesk}>
+        <Columns2 size={16} />
+      </button>
       <Meter label={t.bar.fiveHours} value={usage?.fiveHour} />
       <Meter label={t.bar.sevenDays} value={usage?.sevenDay} />
       <Menu className="icon" title={t.bar.settings} label={<Settings size={16} />}>

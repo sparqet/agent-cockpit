@@ -9,7 +9,9 @@ function groups(): { title: string; keys: [string[], string][] }[] {
       title: keys.anywhere,
       keys: [
         [['N'], keys.newAgent],
+        [['Cmd', 'K'], keys.command],
         [['/'], keys.search],
+        [['C'], keys.compact],
         [[keys.escape], keys.close],
         [['?'], keys.help],
       ],
@@ -25,6 +27,7 @@ function groups(): { title: string; keys: [string[], string][] }[] {
         [['P'], keys.pin],
         [['T'], keys.putAway],
         [['L'], keys.later],
+        [['B'], keys.beside],
       ],
     },
     {
@@ -44,6 +47,18 @@ function groups(): { title: string; keys: [string[], string][] }[] {
         [['Alt', '↑'], keys.previousSession],
         [['Alt', '↓'], keys.nextSession],
       ],
+    },
+    {
+      title: t.bar.review,
+      keys: [
+        [['1', '2', '3'], keys.answer],
+        [['→'], keys.skip],
+        [['Cmd', 'Z'], keys.takeBack],
+      ],
+    },
+    {
+      title: t.desk.title,
+      keys: [[['Alt', '1'], keys.pane]],
     },
   ];
 }

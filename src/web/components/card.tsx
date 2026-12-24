@@ -5,7 +5,7 @@ import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { useLeaving } from '../lib/leaving.ts';
 import { countAgents } from '../lib/wall.ts';
-import { Answers, hasAnswers } from './choices.tsx';
+import { Answers, hasAnswers, type Picking } from './choices.tsx';
 import { Progress } from './progress.tsx';
 import { t } from '../../shared/texts/index.ts';
 
@@ -71,13 +71,15 @@ interface Props {
   /** Whole texts, for the enlarged window. */
   full?: boolean;
   onSent?: (message: string) => void;
+  /** How its answers are chosen, when it is not by sending them at once. */
+  picking?: Picking;
 }
 
 /**
  * What to know of a session without reading it, with the marks the agent itself uses: its subject, where it
  * stands, what is awaited, and what the user has to do.
  */
-export function CardView({ session, request, attempt, full, onSent }: Props) {
+export function CardView({ session, request, attempt, full, onSent, picking }: Props) {
   const { status, title, mission, topic, headline, waiting, doing, tasks, subAgents, ask, carded, sent } =
     session;
   const asked = session.request ?? mission;
@@ -132,7 +134,7 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
       {(ask || answers) && !request.pending && !awaited && (
         <div className="todo">
           {ask && <Line mark="👉">{ask}</Line>}
-          <Answers session={session} attempt={attempt} onSent={onSent} />
+          <Answers session={session} attempt={attempt} onSent={onSent} {...picking} />
         </div>
       )}
       {working && <Progress tasks={tasks} />}

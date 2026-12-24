@@ -17,6 +17,7 @@ import type { ChatItem } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { onMessages } from '../lib/cockpit.ts';
 import { prefersStill, useNow } from '../lib/hooks.ts';
+import type { Outgoing } from '../lib/outgoing.ts';
 import { rehypeAiry, rehypeLines } from '../lib/reading.ts';
 import { countCalls, foldCalls, hourOf, lastExchange, openedDays } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
@@ -30,12 +31,6 @@ const DAY_CHECK = 10 * 60_000;
 const WRITING = { perCharacter: 5, least: 400, most: 2400 };
 /** A message that left the box counts as the same as one read back within this delay. */
 const SAME_MESSAGE = 15_000;
-
-/** A message on its way, shown before the agent's history holds it. */
-export interface Outgoing {
-  at: number;
-  text: string;
-}
 
 /** The agent at work: what it is doing, and when a message left for it that it has not taken up yet. */
 interface Working {

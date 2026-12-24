@@ -3,6 +3,7 @@ import {
   Check,
   ChevronRight,
   Clock3,
+  Columns2,
   ExternalLink,
   GitBranch,
   GitPullRequest,
@@ -17,16 +18,19 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { prefersStill, useFocusBack, useStored } from '../lib/hooks.ts';
+import { digitOf, isTyping } from '../lib/keys.ts';
+import { useOutgoing } from '../lib/outgoing.ts';
+import { useView } from '../lib/view.ts';
 import { isNew, markSeen, useSeen } from '../lib/seen.ts';
 import { useLeaving } from '../lib/leaving.ts';
 import { countAgents, latestAgents } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, isStale, useCardRequest } from './card.tsx';
 import { Rail, type RailGroup } from './rail.tsx';
-import { Answers, hasAnswers } from './choices.tsx';
+import { hasAnswers, Question, type Picking } from './choices.tsx';
 import { Composer } from './composer.tsx';
 import { ConfirmButton } from './confirm-button.tsx';
-import { Conversation, type Outgoing } from './conversation.tsx';
+import { Conversation } from './conversation.tsx';
 import { TaskList } from './progress.tsx';
 import { SessionTitle } from './session-title.tsx';
 import { StatusIcon } from './status.tsx';
@@ -36,6 +40,8 @@ import { t } from '../../shared/texts/index.ts';
 
 /** Time left to see one's answer leave, before the next session that awaits comes. */
 const BEFORE_NEXT = 900;
+/** A digit pressed this soon was meant for the session before: the user has not read this one yet. */
+const UNREAD = 500;
 const GROW: KeyframeAnimationOptions = { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
 const SHRINK: KeyframeAnimationOptions = { duration: 190, easing: 'ease-in', fill: 'forwards' };
 
@@ -59,9 +65,15 @@ interface Props {
   /** How many other sessions await the user. */
   others: number;
   onNext: () => void;
+  /** While taking stock: gives a prepared answer, which leaves a moment later, and goes on. */
+  onAnswer: (message: string) => void;
   onOpen: (key: string) => void;
   /** Shows another session in its place. */
   onSwitch: (key: string) => void;
+  /** Opens it side by side with others, or with the one given. */
+  onBeside: (key?: string) => void;
+  /** Whether something is open over it: the keyboard is not for it then. */
+  covered: boolean;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
   /** Puts the session with the finished ones, or back with the others. */
   onSettle: (session: Session) => void;
@@ -105,7 +117,8 @@ export function Focus(props: Props) {
   const { session, threads, opener, nameOf, withCard, origin, instant, rail, review, others } = props;
   const opened = threads.filter(({ agent }) => agent === session.agent);
   const given = threads.filter(({ agent }) => agent !== session.agent);
-  const { onNext, onOpen, onSwitch, attempt, onSettle, onLater, onClose } = props;
+  const { onNext, onAnswer, onOpen, onSwitch, onBeside, covered, attempt, onSettle, onLater, onClose } =
+    props;
   // Until when it was seen before this visit: what came after is marked, as long as it stays open.
   const seenUntil = useSeen();
   const [visited] = useState(() => (isNew(session) ? seenUntil(session.key) : undefined));
@@ -116,21 +129,18 @@ export function Focus(props: Props) {
   const agentName = nameOf(session.agent);
   const departing = useLeaving(session.key);
   const { terminal, tasks, subAgents, pullRequests } = session;
-  const hasHistory = session.mission !== undefined || !terminal;
-  const [choice, setChoice] = useState<'conversation' | 'terminal'>();
-  // A prompt can only be answered in the terminal, so that is what opens then.
-  const [wantsTerminal] = useState(
-    session.status === 'attention' || (session.reach === 'terminal' && session.mission !== undefined),
-  );
-  const preferred = wantsTerminal ? 'terminal' : 'conversation';
-  const view = !terminal ? 'conversation' : !hasHistory ? 'terminal' : (choice ?? preferred);
-  const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
+  const { view, canSwitch, setView } = useView(session);
+  const { outgoing, sending: shown, unsent } = useOutgoing();
   const [leaving, setLeaving] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const request = useCardRequest(session, withCard, attempt);
   // Inside a session the conversation says it all: its summary is for the wall, one click away here.
-  const [unfolded, setUnfolded] = useStored('summary', false);
+  // While taking stock it is what the user came to read. Each case has its own choice.
+  const [reviewing] = useState(review !== undefined);
+  const [unfolded, setUnfolded] = useStored(reviewing ? 'review-summary' : 'summary', reviewing);
+  const hasKeys = review !== undefined && view === 'conversation' && hasAnswers(session);
+  const picking: Picking | undefined = review && { onPick: onAnswer, numbered: hasKeys };
   const summed = Boolean(session.topic);
   const stale = isStale(session, request);
   const working = session.status === 'working' ? { doing: session.doing, sent: session.sent } : undefined;
@@ -166,20 +176,56 @@ export function Focus(props: Props) {
     const onKey = (event: KeyboardEvent) => {
       // In the terminal, Escape belongs to the agent.
       const inTerminal = event.target instanceof Element && event.target.closest('.agent-terminal');
-      if (event.key === 'Escape' && !inTerminal) leave();
+      if (event.key === 'Escape' && !inTerminal && !covered) leave();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [leave]);
+  }, [covered, leave]);
 
-  const sending = (text: string) => setOutgoing((sent) => [...sent, { at: Date.now(), text }]);
-  const unsent = (text: string) => setOutgoing((sent) => sent.filter((one) => one.text !== text));
-  const sent = () => {
-    if (review) setTimeout(onNext, BEFORE_NEXT);
+  // Taking stock by keyboard: a digit answers, an arrow skips, and anything else is the start of a message.
+  const [since] = useState(() => Date.now());
+  useEffect(() => {
+    if (!review || covered) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.repeat) return;
+      const composer = panel.current?.querySelector('main .composer');
+      if (event.altKey) {
+        if (event.code !== 'KeyM') return;
+        composer?.querySelector<HTMLElement>('.mic')?.click();
+      } else if (event.key === 'ArrowRight') {
+        onNext();
+      } else {
+        const picked = hasKeys ? session.choices[(digitOf(event) ?? 0) - 1] : undefined;
+        // A space on a button presses it.
+        if (!picked) {
+          if (event.key.length === 1 && event.key !== ' ') composer?.querySelector('textarea')?.focus();
+          return;
+        }
+        if (Date.now() - since > UNREAD) onAnswer(picked.message);
+      }
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [covered, hasKeys, onAnswer, onNext, review, session.choices, since]);
+
+  // The next one comes on its own once the user answered, unless they have already gone on.
+  const following = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const goOn = useRef(onNext);
+  useEffect(() => {
+    goOn.current = onNext;
+  });
+  useEffect(() => () => clearTimeout(following.current), []);
+  const followed = () => {
+    if (review) following.current = setTimeout(() => goOn.current(), BEFORE_NEXT);
   };
-  const answered = (message: string) => {
-    sending(message);
-    sent();
+  const sending = (text: string) => {
+    shown(text);
+    followed();
+  };
+  const failed = (text: string) => {
+    clearTimeout(following.current);
+    unsent(text);
   };
 
   return (
@@ -222,10 +268,10 @@ export function Focus(props: Props) {
               <Pencil size={14} />
             </button>
           )}
-          {terminal && hasHistory && (
+          {canSwitch && (
             <nav className="switch">
               {(['conversation', 'terminal'] as const).map((name) => (
-                <button key={name} className={view === name ? 'on' : ''} onClick={() => setChoice(name)}>
+                <button key={name} className={view === name ? 'on' : ''} onClick={() => setView(name)}>
                   {t.focus[name]}
                 </button>
               ))}
@@ -256,7 +302,8 @@ export function Focus(props: Props) {
             className="soft"
             onClick={() => {
               onSettle(session);
-              onClose();
+              if (review && session.status !== 'working') onNext();
+              else onClose();
             }}
           >
             {session.settled ? <Undo2 size={14} /> : <Check size={14} />}
@@ -271,12 +318,23 @@ export function Focus(props: Props) {
               <ArrowRight size={14} />
             </button>
           )}
+          <button className="icon" title={t.desk.open} onClick={() => onBeside()}>
+            <Columns2 size={15} />
+          </button>
           <button className="icon" title={t.focus.reduce} onClick={leave}>
             <Minimize2 size={16} />
           </button>
         </header>
         <div className="focus-body">
-          {listed && <Rail groups={rail} current={session.key} nameOf={nameOf} onOpen={onSwitch} />}
+          {listed && (
+            <Rail
+              groups={rail}
+              current={[session.key]}
+              nameOf={nameOf}
+              onOpen={(key) => key !== session.key && onSwitch(key)}
+              onBeside={onBeside}
+            />
+          )}
           <main>
             {view === 'terminal' && terminal ? (
               <Terminal key={terminal.id} id={terminal.id} />
@@ -318,7 +376,8 @@ export function Focus(props: Props) {
                         request={request}
                         attempt={attempt}
                         full
-                        onSent={answered}
+                        onSent={sending}
+                        picking={picking}
                       />
                     </div>
                   </div>
@@ -333,21 +392,23 @@ export function Focus(props: Props) {
                   copied={inCloud}
                 />
                 <div className="column">
-                  {!(unfolded && summed) && hasAnswers(session) && (
+                  {!(unfolded && summed) && (session.ask || hasAnswers(session)) && (
                     <div className="focus-answers">
-                      <Answers session={session} attempt={attempt} onSent={answered} />
+                      <Question session={session} attempt={attempt} onSent={sending} {...picking} />
                     </div>
                   )}
                   <Composer
                     session={session}
                     attempt={attempt}
-                    onExpand={() => setChoice('terminal')}
+                    onExpand={() => setView('terminal')}
                     onSending={sending}
-                    onUnsent={unsent}
-                    onSent={sent}
-                    onQueued={sent}
-                    autoFocus
+                    onUnsent={failed}
+                    onQueued={followed}
+                    autoFocus={!hasKeys}
                   />
+                  {review && (
+                    <p className="hint review-keys">{hasKeys ? t.focus.answerKeys : t.focus.skipKey}</p>
+                  )}
                   <Whereabouts session={session} attempt={attempt} />
                 </div>
               </>

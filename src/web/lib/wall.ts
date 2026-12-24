@@ -87,6 +87,29 @@ function placeBetween(before?: Session, after?: Session): number | undefined {
 /** Whether the user has something to do there, now. */
 export const awaitsUser = ({ session, status }: Card) => RANK[status] === 0 && !session.later;
 
+/** What one line has room for, with the mark that says what it is. */
+export interface Gist {
+  mark: string;
+  text: string;
+}
+
+/** What to know of a window in one line: what the user has to do, else what is under way, else where it stands. */
+export function gistOf({ session, threads }: Card): Gist {
+  const { ask, waiting, doing, headline, topic, request, mission, tasks } = session;
+  if (session.sent !== undefined) return { mark: '✉️', text: t.card.sent };
+  const orders =
+    ask ?? (RANK[session.status] === 0 ? (waiting ?? headline ?? t.status[session.status]) : undefined);
+  if (orders) return { mark: '👉', text: orders };
+  const [thread] = foremost(threads, 1);
+  if (thread && RANK[thread.status] === 0)
+    return { mark: '👉', text: `${thread.title} · ${thread.ask ?? t.status[thread.status]}` };
+  const step = tasks.find(({ status }) => status === 'in_progress')?.title;
+  if (session.status === 'working') return { mark: '⏳', text: step ?? waiting ?? doing ?? t.card.atWork };
+  if (headline) return { mark: '✅', text: headline };
+  if (topic) return { mark: '📍', text: topic };
+  return { mark: '💬', text: request ?? mission ?? t.status[session.status] };
+}
+
 /** Where a window is shown: its group, and its rank there. */
 export interface Spot {
   section: string;
@@ -172,7 +195,8 @@ export function matches(session: Session, search: string): boolean {
   return normalize(text).includes(normalize(search));
 }
 
-function normalize(text: string): string {
+/** Without accents or capitals: what a search compares. */
+export function normalize(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 

@@ -379,6 +379,14 @@ export class Actions {
     this.#keepUsedFeatures();
   }
 
+  /** Takes a feature away. Its sessions stay, in none; gives which they were. */
+  undoFeature(name: string): string[] {
+    const keys = this.#hub.inFeature(name);
+    for (const key of keys) this.#hub.mark(key, { feature: null });
+    this.#keepUsedFeatures();
+    return keys;
+  }
+
   #featureNamed(text: string): string {
     const { features } = this.#config.value;
     const name = featureName(text);

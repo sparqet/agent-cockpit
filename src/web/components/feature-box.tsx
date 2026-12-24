@@ -1,4 +1,4 @@
-import { ChevronDown, Eye, Pencil, Plus, Send } from 'lucide-react';
+import { ChevronDown, Columns2, Eye, FolderMinus, Pencil, Plus, Send } from 'lucide-react';
 import { useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import type { Feature, Status } from '../../shared/types.ts';
 import { isNew, useSeen } from '../lib/seen.ts';
@@ -24,6 +24,10 @@ interface Props {
   onAdd: () => void;
   /** Writes to several of its agents. */
   onWrite: () => void;
+  /** Opens its sessions side by side. */
+  onBeside: () => void;
+  /** Takes the feature away; its sessions stay. */
+  onUndo: () => void;
   /** Called with the key of a session dropped here. */
   onDrop: (key: string) => void;
   children: ReactNode;
@@ -60,7 +64,7 @@ export function useDrop(onDrop: (key: string) => void) {
 /** The sessions that work on the same thing, side by side under its name. */
 export function FeatureBox(props: Props) {
   const { feature, cards, folded, onFold, onRename, alone, elsewhere, onAlone, onAdd, onWrite } = props;
-  const { onDrop, children } = props;
+  const { onBeside, onUndo, onDrop, children } = props;
   useSeen();
   const [renaming, setRenaming] = useState(false);
   const { over, handlers } = useDrop(onDrop);
@@ -139,6 +143,14 @@ export function FeatureBox(props: Props) {
               <Eye size={15} />
             </button>
           )}
+          {cards.length > 1 && (
+            <button className="icon" title={t.desk.feature} onClick={onBeside}>
+              <Columns2 size={15} />
+            </button>
+          )}
+          <button className="icon" title={t.feature.undo} onClick={onUndo}>
+            <FolderMinus size={15} />
+          </button>
           <button className="icon" title={t.feature.add} onClick={onAdd}>
             <Plus size={16} />
           </button>

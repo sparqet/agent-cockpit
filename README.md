@@ -13,7 +13,15 @@ Running several agents at once means switching between windows to find out which
 one is stuck. Agent Cockpit puts them all on one local page, the ones that need you first.
 
 - **Catch up.** One button, with the number of sessions that await you. It shows them one after the other,
-  each with its ready answers; your answer sent, the next one comes.
+  each with its question and its ready answers. Press <kbd>1</kbd>, <kbd>2</kbd> or <kbd>3</kbd> to answer, write
+  or dictate something else, or press <kbd>→</kbd> to skip: the next one comes. An answer chosen that way leaves
+  after five seconds, so <kbd>Cmd</kbd>+<kbd>Z</kbd> takes it back.
+- **Dozens of sessions on one screen.** <kbd>C</kbd> gives each session one line: its state, its name, and what it
+  awaits from you. Those at rest fold away by themselves.
+- **Side by side.** Up to four discussions on one screen, each with its message box. <kbd>B</kbd> opens them, or
+  the button of a feature opens those of its sessions; <kbd>Alt</kbd> and a digit go from one to the other.
+- **Anything in a few letters.** <kbd>Cmd</kbd>+<kbd>K</kbd> goes to a session, writes to it from where you are, puts it
+  away or off, starts an agent, or does what the buttons of the page do.
 - **One glance per window.** What the work is for, where it stands, what is awaited, and what you have to do, in
   the agent's own words. No invented percentage.
 - **Answers ready to send.** The agent's proposed replies wait in the box: <kbd>Tab</kbd> takes one,
@@ -42,7 +50,7 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
   Double-click the corner to give the window back its own size.
 - **One frame per feature.** Drop a window on another one to put both under a feature, or drag it into a feature,
   or onto **New feature**. Its sessions stay side by side under a large name. Click the name to change it.
-  A feature goes away with its last session.
+  A feature goes away with its last session, or at once with its folder button, which leaves its sessions on the wall.
 - **Steer a whole feature.** Its **+** starts an agent already filed in it, its eye shows it alone on the wall,
   and one message can go to several of its agents: each receives it, those at work once they have finished.
 - **Prepare what comes next.** While an agent works, write the next message and press
@@ -81,6 +89,14 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
 ![Catching up: one session that awaits you, its summary unfolded, two answers ready to send](docs/review.jpg)
 
 _**Catch up** shows the sessions that await you one after the other. The summary is unfolded here, with the answers ready to send._
+
+![The compact wall: one line per session, with its state, its name and what it awaits](docs/compact.jpg)
+
+_The compact view: one line per session, those at rest folded._
+
+![Three discussions side by side, each with its message box](docs/side-by-side.jpg)
+
+_Three discussions side by side, each with what it asks and its own message box._
 
 ![An enlarged window: conversation with a table, steps and sub-agents](docs/focus.jpg)
 
@@ -242,7 +258,7 @@ transcription, as with any Claude Code dictation, which
 [uses neither messages nor tokens](https://code.claude.com/docs/en/voice-dictation). That Claude Code is not
 shown on the wall and stops after ten minutes without use.
 
-Shortcuts: <kbd>Tab</kbd> ready answer, <kbd>N</kbd> new agent, <kbd>/</kbd> search, <kbd>Esc</kbd> close,
+Shortcuts: <kbd>Cmd</kbd>+<kbd>K</kbd> anything, <kbd>C</kbd> compact view, <kbd>B</kbd> side by side, <kbd>Tab</kbd> ready answer, <kbd>N</kbd> new agent, <kbd>/</kbd> search, <kbd>Esc</kbd> close,
 <kbd>Alt</kbd>+<kbd>M</kbd> microphone, <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> previous and next session,
 <kbd>J</kbd> <kbd>K</kbd> or the arrows from a window to the next, then <kbd>Enter</kbd> to enlarge it,
 <kbd>R</kbd> to write in it, <kbd>P</kbd> to pin it, <kbd>T</kbd> when it is finished, <kbd>L</kbd> to put it off, <kbd>?</kbd> all of them. The
