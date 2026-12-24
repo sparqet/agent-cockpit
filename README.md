@@ -1,0 +1,135 @@
+<div align="center">
+
+# Agent Cockpit
+
+**A wall of small live windows, one per AI coding agent.**<br>
+See each one move forward, talk to it, enlarge it with a click.
+
+![The wall: six agents, one waiting for an answer, three at work, two done](docs/wall.jpg)
+
+</div>
+
+Running several agents at once means switching between windows to find out which one is done and which
+one is stuck. Agent Cockpit puts them all on one local page, the ones that need you first.
+
+- **Real progress.** The steps each agent declared, its latest messages and actions, as they happen.
+  No invented percentage.
+- **Talk to any window.** Type in it, or press the microphone to use Claude Code's own dictation.
+- **Enlarge.** The whole conversation, or the agent's real terminal.
+- **Any agent.** Claude, Codex, Gemini, Amp, OpenCode, Copilot, Cursor, Capy, or any command you add.
+- **No extra cost.** Watching reads local files: no model is called, no token is spent.
+- **Your subscription only.** Claude never starts from here with a billed API key.
+
+The interface is in French.
+
+## Install
+
+You need macOS, [Node.js](https://nodejs.org) 22.18 or later, and at least one agent.
+
+```bash
+git clone https://github.com/sparqet/agent-cockpit.git
+cd agent-cockpit
+npm install
+npm start
+```
+
+`npm start` opens the page in your browser. To start it from Spotlight or the Dock instead:
+
+```bash
+npm run build && npm run install-app
+```
+
+This adds **Agent Cockpit** to `~/Applications`. The app runs this folder, so keep it where it is.
+
+The first time, press **Connecter Claude**: Claude Code opens its own sign-in page. The cockpit never sees
+your password or your tokens.
+
+## What works with each agent
+
+|                                | Claude Code | Codex                 | Capy                | Other agents |
+| ------------------------------ | ----------- | --------------------- | ------------------- | ------------ |
+| Existing sessions appear alone | ✅          | ✅                    | ✅                  | –            |
+| Live activity                  | ✅          | ✅                    | ✅ every 45 seconds | ✅ screen    |
+| Steps done and left            | ✅          | ✅                    | –                   | –            |
+| Knows when it needs you        | ✅          | errors only           | ✅                  | –            |
+| Start from the cockpit         | ✅          | ✅                    | –                   | ✅           |
+| Send from the small window     | ✅          | ✅ when it is stopped | ✅                  | –            |
+| Its real terminal              | ✅          | ✅                    | –                   | ✅           |
+| Its own voice dictation        | ✅          | –                     | –                   | –            |
+
+"Other agents" show their terminal screen in the small window and are answered in the enlarged one.
+
+### Sessions open in another application
+
+Two programs writing the same conversation lose messages. The cockpit therefore never types into a session
+that Claude Desktop or another terminal holds:
+
+- **at rest there:** your message continues it in a copy, in a new window;
+- **at work there:** the window shows its progress, and **Ouvrir** brings you to it.
+
+Sessions started from the cockpit have no such limit.
+
+### Limits
+
+- **Claude cloud sessions** (claude.ai/code) are not listed: Anthropic documents no way to do it.
+- **Voice** needs a Claude subscription and the microphone permission for the app that started the cockpit:
+  your terminal, or Agent Cockpit itself.
+- **Titles and end-of-turn states** come from files internal to Claude Desktop. If a release changes them, the
+  cockpit falls back to what Claude Code reports.
+- **Agents started here stop with the cockpit.** Closing the page is fine. Their conversations are kept and
+  can be resumed.
+
+## Settings
+
+`~/.agent-cockpit/config.json`, read at start:
+
+| Key        | Meaning                                                                       |
+| ---------- | ----------------------------------------------------------------------------- |
+| `port`     | Local port, 4400 by default                                                   |
+| `language` | Dictation language, such as `"fr"`; the system language by default            |
+| `agents`   | Your own agents: `[{ "id": "aider", "name": "Aider", "command": ["aider"] }]` |
+| `capy`     | Command of a Capy MCP server, or `null` to leave Capy out                     |
+
+Claude Code dictates in the language it answers in. When you have not chosen one, the cockpit sets it for its
+own windows; your Claude settings are not modified.
+
+Shortcuts: <kbd>N</kbd> new agent, <kbd>/</kbd> search, <kbd>Esc</kbd> close.
+
+## Privacy and safety
+
+- The server listens on `127.0.0.1` only, and requires a secret link that the launcher opens for you.
+- Requests from other sites are refused.
+- API keys, tokens and passwords are masked in conversations. Terminals show what the agent shows.
+- Agents' files are read, never written. To uninstall, delete this folder, `~/.agent-cockpit` and the
+  app if you added it.
+- Agents run with your own settings and permissions, as in a terminal.
+
+## How it works
+
+```mermaid
+flowchart LR
+  files["Conversation files<br>Claude, Codex"] --> sources
+  live["claude agents --json"] --> sources
+  capy["Capy MCP server"] --> sources
+  sources["Sources<br>read only"] --> hub["Hub"]
+  terminals["Terminals<br>agents started here"] <--> hub
+  hub <--> page["Local page"]
+```
+
+- **Sources** (`src/server/sources`) turn each agent's own records into one common shape. File events drive
+  them, and each file is read only from where the last read stopped.
+- **Terminals** (`src/server/terminals.ts`) run the agents' unmodified programs, so each keeps its features.
+- **The hub** (`src/server/hub.ts`) merges both and sends the page what changed.
+
+To support another agent's history, add a source. To run one, add a command.
+
+## Development
+
+```bash
+npm run dev:server   # server
+npm run dev          # interface with live reload, on port 4401
+npm run demo         # the cockpit on an invented workspace
+npm run check        # types, lint, format, tests
+```
+
+Tests use a stand-in for Claude Code: they need no account and no network.
