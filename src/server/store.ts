@@ -14,13 +14,13 @@ const SCHEMA = `
 `;
 
 /** Bump when a reducer changes: histories are read again from the start. */
-const HISTORY_VERSION = 5;
+const HISTORY_VERSION = 7;
 
 /** What the user decided about a session's window. */
 export interface Marks {
   pinned: boolean;
-  /** The window stays hidden until something new needs the user after this moment. */
-  hiddenAt?: number;
+  /** When the user declared the session finished; anything that happens later reopens it. */
+  settledAt?: number;
 }
 
 /** What the cockpit remembers between two runs. The agents' own files are never written. */
@@ -66,7 +66,7 @@ export class Store {
     return new Map(
       rows.map((row) => [
         String(row.key),
-        { pinned: row.pinned === 1, hiddenAt: row.hidden_at === null ? undefined : Number(row.hidden_at) },
+        { pinned: row.pinned === 1, settledAt: row.hidden_at === null ? undefined : Number(row.hidden_at) },
       ]),
     );
   }
@@ -74,6 +74,6 @@ export class Store {
   saveMarks(key: string, marks: Marks): void {
     this.#db
       .prepare('INSERT OR REPLACE INTO marks (key, pinned, hidden_at) VALUES (?, ?, ?)')
-      .run(key, Number(marks.pinned), marks.hiddenAt ?? null);
+      .run(key, Number(marks.pinned), marks.settledAt ?? null);
   }
 }

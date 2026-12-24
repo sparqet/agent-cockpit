@@ -6,8 +6,8 @@ import { parseAgents } from '../src/server/sources/claude/live.ts';
 import { toChat } from '../src/server/sources/claude/messages.ts';
 import { reduceClaude } from '../src/server/sources/claude/reducer.ts';
 import { judge, observeClaude } from '../src/server/sources/claude/source.ts';
+import { parseSuggestion } from '../src/server/sources/claude/suggestions.ts';
 import { emptyHistory } from '../src/server/sources/history.ts';
-import { closingQuestion, suggestReplies } from '../src/server/sources/replies.ts';
 import { answered, said, text, tool } from './helpers/world.ts';
 
 const PLAN = 'mcp__ccd_turn__update_plan';
@@ -90,23 +90,22 @@ test('the summary and the answers an agent prepares win over its full answer', (
   const history = read([said(1, 'Fix it'), ...ended]);
   const session = observeClaude('s1', { history });
   assert.equal(session?.status, 'attention');
-  assert.equal(session?.headline, 'Deploy?');
+  assert.equal(session?.ask, 'Deploy?');
   assert.deepEqual(session?.replies, ['Yes, deploy', 'Later']);
   assert.deepEqual(observeClaude('s1', { history, live: { id: 's1', status: 'busy' } })?.replies, []);
   assert.equal(read([said(1, 'Fix it'), ...ended, said(4, 'Later')]).proposed, undefined);
 });
 
-test('without prepared answers, only the ones that cannot be wrong are proposed', () => {
-  const replies = (message: string) =>
-    suggestReplies({ status: 'done', question: closingQuestion(message), unfinished: false });
-  assert.deepEqual(replies('Tests pass. Shall I push?'), ['Oui, vas-y']);
-  assert.deepEqual(replies('Shall I push or wait?'), []);
-  assert.deepEqual(replies('Laquelle garder ?'), []);
-  assert.deepEqual(replies('Où le mettre ?'), []);
-  assert.deepEqual(replies('All done.'), []);
-  assert.deepEqual(suggestReplies({ status: 'error', unfinished: true }), ['Réessaie']);
-  assert.deepEqual(suggestReplies({ status: 'idle', unfinished: true }), ['Continue']);
-  assert.deepEqual(suggestReplies({ status: 'attention', unfinished: true }), ['C’est fait, continue']);
+test('the message Claude suggests comes first, and only for the request it follows', () => {
+  const request = { ...said(1, 'Fix it'), promptId: 'p1' };
+  const history = read([request, answered(2, [text('Fixed. Deploy?')])]);
+  const hook = { session_id: 's1', prompt_id: 'p1', agent_type: '', last_assistant_message: 'yes, deploy' };
+  const suggestion = parseSuggestion(hook);
+  assert.deepEqual(observeClaude('s1', { history, suggestion })?.replies, ['yes, deploy']);
+  assert.deepEqual(observeClaude('s1', { history })?.replies, []);
+  reduceClaude(history, { ...said(3, 'No'), promptId: 'p2' });
+  assert.deepEqual(observeClaude('s1', { history, suggestion })?.replies, []);
+  assert.equal(parseSuggestion({ ...hook, agent_type: 'Explore' }), undefined);
 });
 
 test('a running process has the last word on the status', () => {
@@ -116,7 +115,8 @@ test('a running process has the last word on the status', () => {
   assert.equal(judge({ history, desktop: desktop({ summary }), live }).status, 'working');
   assert.deepEqual(judge({ history, desktop: desktop({ summary }) }), {
     status: 'attention',
-    headline: 'Choose',
+    headline: 'd',
+    ask: 'Choose',
   });
   assert.equal(judge({ history, live: { ...live, status: 'waiting' } }).status, 'attention');
   assert.equal(judge({ history }).status, 'done');

@@ -16,8 +16,9 @@ const MAX_MESSAGE = 200_000;
 
 const Key = z.object({ key: z.string() });
 const Message = z.object({ text: z.string().max(MAX_MESSAGE) });
-const Marks = z.object({ pinned: z.boolean().optional(), hidden: z.boolean().optional() });
+const Marks = z.object({ pinned: z.boolean().optional(), settled: z.boolean().optional() });
 const Start = z.object({ agent: z.string(), cwd: z.string(), prompt: z.string().max(MAX_MESSAGE) });
+const Enabled = z.object({ enabled: z.boolean() });
 const Page = z.object({ before: z.coerce.number().int().positive().optional() });
 const TerminalInput = z.discriminatedUnion('type', [
   z.object({ type: z.literal('input'), data: z.string() }),
@@ -93,6 +94,9 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
       case 'stop':
         actions.stop(key);
         return { key };
+      case 'share':
+        await actions.share(key);
+        return { key };
       case 'open':
         await actions.open(key);
         return { key };
@@ -116,7 +120,17 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
   }));
 
   app.put('/api/notifications', (request) => {
-    actions.setNotifications(z.object({ enabled: z.boolean() }).parse(request.body).enabled);
+    actions.setNotifications(Enabled.parse(request.body).enabled);
+    return { ok: true };
+  });
+
+  app.put('/api/sharing', (request) => {
+    actions.setSharing(Enabled.parse(request.body).enabled);
+    return { ok: true };
+  });
+
+  app.put('/api/suggestions', async (request) => {
+    await actions.setSuggestions(Enabled.parse(request.body).enabled);
     return { ok: true };
   });
 

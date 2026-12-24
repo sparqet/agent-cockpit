@@ -15,9 +15,14 @@ export interface Card {
   status: Status;
 }
 
+/** Cards are built anew for each update; the sessions they hold change only when their content does. */
+export function sameCard(a: Card, b: Card): boolean {
+  const threads = a.threads.length === b.threads.length && a.threads.every((t, i) => t === b.threads[i]);
+  return a.session === b.session && a.status === b.status && threads;
+}
+
 /** Whether a session deserves a window without being asked for. */
 export function isCurrent(session: Session, now: number): boolean {
-  if (session.hidden) return false;
   if (session.pinned || session.live || session.terminal) return true;
   const age = now - session.lastAt;
   return age < (RANK[session.status] === 0 ? PENDING : RECENT);
@@ -57,17 +62,19 @@ function byTime(a: Card, b: Card): number {
   return b.session.lastAt - a.session.lastAt;
 }
 
+/** The first that holds a card takes it. Finished ones are shown last. */
 const SECTIONS: { name: string; title: string; holds: (card: Card) => boolean }[] = [
-  { name: 'pinned', title: 'Épinglés', holds: ({ session }) => session.pinned },
+  { name: 'settled', title: 'Terminées', holds: ({ session }) => session.settled },
+  { name: 'pinned', title: 'Épinglées', holds: ({ session }) => session.pinned },
   { name: 'attention', title: 'T’attendent', holds: ({ status }) => RANK[status] === 0 },
   { name: 'working', title: 'En cours', holds: ({ status }) => status === 'working' },
-  { name: 'done', title: 'Terminés', holds: () => true },
+  { name: 'ready', title: 'Prêtes pour la suite', holds: () => true },
 ];
 
 /** Groups of windows in the order they are shown, without the empty ones. */
 export function inSections(cards: Card[]) {
   const groups = Map.groupBy(cards, (card) => SECTIONS.find(({ holds }) => holds(card))?.name);
-  return SECTIONS.flatMap(({ name, title }) => {
+  return [...SECTIONS.slice(1), ...SECTIONS.slice(0, 1)].flatMap(({ name, title }) => {
     const group = groups.get(name)?.toSorted(byTime);
     return group ? [{ name, title, cards: group }] : [];
   });

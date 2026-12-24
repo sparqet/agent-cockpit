@@ -28,6 +28,8 @@ export function fakeWorld() {
   };
   const bin = folder('bin');
   symlinkSync(fileURLToPath(new URL('fake-claude.mjs', import.meta.url)), join(bin, 'claude'));
+  // Nothing opens for real: the address is only noted.
+  writeFileSync(join(bin, 'open'), `#!/bin/sh\necho "$1" >> '${root}/opened.txt'\n`, { mode: 0o755 });
   const previousPath = process.env.PATH;
   process.env.PATH = `${bin}${delimiter}${previousPath}`;
   process.env.FAKE_CLAUDE_HOME = folder('fake');
@@ -49,6 +51,7 @@ export function fakeWorld() {
     elsewhere: (sessionId: string, status: string) => {
       writeFileSync(join(folder('fake/running'), 'other.json'), JSON.stringify({ sessionId, status }));
     },
+    opened: () => readFileSync(join(root, 'opened.txt'), 'utf8').trim(),
     launches: () =>
       readFileSync(join(root, 'fake', 'launches.jsonl'), 'utf8')
         .trim()

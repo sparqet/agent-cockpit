@@ -29,10 +29,15 @@ test('a session that needs the user says so, whatever its threads do', () => {
   assert.equal(toCards([leader, session('capy:x', { status: 'working' })])[0]?.status, 'attention');
 });
 
-test('groups come in order: what waits, what works, what is done', () => {
-  const sessions = [session('a'), session('b', { status: 'working' }), session('c', { status: 'error' })];
+test('groups come in order: what waits, what works, what can go on, and what the user finished', () => {
+  const sessions = [
+    session('a'),
+    session('b', { status: 'working' }),
+    session('c', { status: 'error' }),
+    session('d', { settled: true }),
+  ];
   assert.deepEqual(
     inSections(toCards(sessions)).map(({ name }) => name),
-    ['attention', 'working', 'done'],
+    ['attention', 'working', 'ready', 'settled'],
   );
 });

@@ -4,13 +4,17 @@ import type { Task } from '../../shared/types.ts';
 export function Progress({ tasks }: { tasks: Task[] }) {
   if (tasks.length === 0) return null;
   const done = tasks.filter((task) => task.status === 'completed').length;
+  const step = tasks.find((task) => task.status === 'in_progress')?.title;
   return (
     <div className="progress" role="img" aria-label={`${done} étapes sur ${tasks.length}`}>
-      {tasks.map((task, index) => (
-        <i key={index} className={task.status} title={task.title} />
-      ))}
+      <div>
+        {tasks.map((task, index) => (
+          <i key={index} className={task.status} title={task.title} />
+        ))}
+      </div>
       <span>
         {done}/{tasks.length}
+        {step && ` · ${step}`}
       </span>
     </div>
   );

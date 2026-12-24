@@ -1,7 +1,6 @@
 import type { ChatPage, Status } from '../../../shared/types.ts';
 import { McpToolbox } from '../../lib/mcp.ts';
-import { headline } from '../../lib/redact.ts';
-import { closingQuestion, suggestReplies } from '../replies.ts';
+import { closingQuestion, headline } from '../../lib/redact.ts';
 import { sessionKey, type Observed, type Sink, type Source } from '../source.ts';
 import { parseMessages, parseProjects, parseThreads, type CapyThread } from './parse.ts';
 
@@ -32,8 +31,8 @@ export function observeCapy(thread: CapyThread, repo?: string, lastMessage = '')
     repo,
     model: thread.model,
     status,
-    headline: (status !== 'working' && question) || headline(lastMessage) || fallback,
-    replies: suggestReplies({ status, question, unfinished: false }),
+    headline: headline(lastMessage) || fallback,
+    ask: status === 'working' ? undefined : question,
     live: status === 'working',
     lastAt: thread.lastActivityAt,
     reach: 'remote',

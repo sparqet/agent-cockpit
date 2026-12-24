@@ -1,37 +1,37 @@
+/* Colours of Claude Desktop. */
+
 :root {
-  --bg: #f4f5f7;
+  --bg: #f7f7f7;
   --surface: #ffffff;
-  --raised: #f7f8fa;
-  --line: #e2e4e9;
-  --text: #1a1c21;
-  --soft: #5a5f6b;
-  --faint: #6f7480;
-  --accent: #1f6feb;
-  --working: #1f6feb;
-  --attention: #b45f06;
-  --error: #c62f3b;
-  --done: #1a7f4b;
-  --idle: #6f7480;
-  --shadow: 0 1px 2px rgb(20 22 30 / 6%), 0 4px 14px rgb(20 22 30 / 5%);
+  --raised: #efefef;
+  --line: #e0e0e0;
+  --text: #1a1a1a;
+  --soft: #555555;
+  --faint: #6e6e6e;
+  --accent: #247ee2;
+  --working: #1f6fc7;
+  --attention: #96690a;
+  --error: #b8433a;
+  --done: #39794a;
+  --idle: #6e6e6e;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --bg: #0d0e11;
-  --surface: #15171b;
-  --raised: #1c1e24;
-  --line: #282b33;
-  --text: #ececf0;
-  --soft: #a3a8b4;
-  --faint: #868b98;
-  --accent: #5b9dff;
-  --working: #6aa6ff;
-  --attention: #f0a13a;
-  --error: #f3727b;
-  --done: #4cc38a;
-  --idle: #868b98;
-  --shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  --bg: #181818;
+  --surface: #212121;
+  --raised: #303030;
+  --line: #333333;
+  --text: #f1f1f1;
+  --soft: #b8b8b8;
+  --faint: #a0a0a0;
+  --accent: #247ee2;
+  --working: #6ca5dd;
+  --attention: #c79429;
+  --error: #e07a70;
+  --done: #7db58a;
+  --idle: #a0a0a0;
   color-scheme: dark;
 }
 
@@ -76,7 +76,12 @@ button:disabled {
 }
 
 a {
-  color: var(--accent);
+  color: var(--working);
+}
+
+/* An open window keeps the scrolling to itself. */
+body:has(.backdrop) {
+  overflow: hidden;
 }
 
 /* Buttons */
@@ -137,8 +142,7 @@ a {
   flex-wrap: wrap;
   gap: 8px;
   padding: 10px 18px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
 
@@ -151,9 +155,7 @@ a {
   gap: 6px;
 }
 
-.agents button,
-.checklist summary,
-.search {
+.field {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -166,8 +168,7 @@ a {
   font-weight: 500;
 }
 
-.agents button:hover,
-.checklist summary:hover {
+.field:hover {
   border-color: var(--faint);
 }
 
@@ -177,26 +178,27 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
-.agents [aria-pressed='true'],
-.checklist summary.on {
+.field[aria-pressed='true'],
+.field.on {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--text);
 }
 
-.checklist {
+.menu {
   position: relative;
 }
 
-.checklist summary {
+.menu summary {
   cursor: pointer;
   list-style: none;
 }
 
-.checklist > div {
+.menu > div {
   position: absolute;
   top: 36px;
   left: 0;
+  z-index: 3;
   display: grid;
   min-width: 200px;
   max-height: 60vh;
@@ -208,8 +210,8 @@ a {
   overflow-y: auto;
 }
 
-.checklist label,
-.checklist > div button {
+.menu label,
+.menu > div button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -219,16 +221,21 @@ a {
   cursor: pointer;
 }
 
-.checklist label:hover,
-.checklist > div button:hover {
+.menu label:hover,
+.menu > div button:hover {
   background: var(--raised);
 }
 
-.checklist > div button {
+.menu > div button {
   color: var(--soft);
 }
 
-.checklist input {
+.menu:has(summary.icon) > div {
+  right: 0;
+  left: auto;
+}
+
+.menu input {
   accent-color: var(--accent);
 }
 
@@ -281,6 +288,10 @@ kbd {
   background: var(--soft);
 }
 
+.banner span {
+  flex: 1;
+}
+
 .banner {
   display: flex;
   align-items: center;
@@ -292,6 +303,29 @@ kbd {
   background: var(--surface);
   color: var(--soft);
   font-size: 13px;
+}
+
+.stopped {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 18vh 20px;
+  color: var(--soft);
+  text-align: center;
+}
+
+.stopped h1 {
+  color: var(--text);
+  font-size: 17px;
+}
+
+.banner code,
+.stopped code {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--raised);
+  font: 12px var(--mono);
+  user-select: all;
 }
 
 /* Wall */
@@ -362,7 +396,7 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 11px;
   background: var(--surface);
-  box-shadow: var(--shadow);
+  contain: layout paint;
   overflow: hidden;
 }
 
@@ -414,7 +448,7 @@ kbd {
   color: var(--state, var(--idle));
 }
 
-.status.is-working svg {
+.status.is-working {
   animation: turn 1.6s linear infinite;
 }
 
@@ -431,7 +465,8 @@ kbd {
 }
 
 .where,
-.doing {
+.mission,
+.progress span {
   overflow: hidden;
   color: var(--faint);
   font-size: 11.5px;
@@ -439,11 +474,23 @@ kbd {
   white-space: nowrap;
 }
 
+.mission {
+  margin-top: 4px;
+  color: var(--soft);
+}
+
+.mission b {
+  color: var(--faint);
+  font-weight: 500;
+}
+
 .progress {
+  margin-top: 6px;
+}
+
+.progress div {
   display: flex;
-  align-items: center;
   gap: 2px;
-  padding-top: 3px;
 }
 
 .progress i {
@@ -461,10 +508,6 @@ kbd {
   background: color-mix(in srgb, var(--state, var(--idle)) 45%, var(--line));
 }
 
-.is-working .progress .in_progress {
-  animation: breathe 1.8s ease-in-out infinite;
-}
-
 @keyframes breathe {
   50% {
     opacity: 0.45;
@@ -472,31 +515,48 @@ kbd {
 }
 
 .progress span {
-  margin-left: 6px;
-  color: var(--soft);
-  font-size: 11.5px;
-  line-height: 1.2;
+  display: block;
+  margin-top: 3px;
   font-variant-numeric: tabular-nums;
 }
 
-.gist {
+.gist,
+.detail,
+.ask span {
   display: -webkit-box;
-  margin-top: 5px;
   font-size: 12.5px;
   line-height: 1.45;
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-
-.is-working .gist {
   -webkit-line-clamp: 2;
 }
 
-.is-done .gist,
-.is-idle .gist {
+.gist {
+  margin-top: 6px;
+  font-weight: 500;
+}
+
+.detail {
+  margin-top: 3px;
   color: var(--soft);
+  font-size: 12px;
+}
+
+.ask {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+  color: var(--attention);
+}
+
+.ask span {
+  -webkit-line-clamp: 3;
+}
+
+.ask svg {
+  flex: none;
+  margin-top: 2px;
 }
 
 .screen {
@@ -620,6 +680,19 @@ kbd {
   animation: breathe 1.4s ease-in-out infinite;
 }
 
+.hint {
+  margin: 8px 2px 0;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+.link {
+  margin-left: 4px;
+  color: var(--working);
+  font-size: inherit;
+  text-decoration: underline;
+}
+
 /* Enlarged window and dialogs */
 
 .backdrop {
@@ -709,6 +782,7 @@ kbd {
   padding: 16px 18px;
   border-left: 1px solid var(--line);
   overflow-y: auto;
+  overscroll-behavior: contain;
   color: var(--soft);
   font-size: 13px;
 }
@@ -771,13 +845,14 @@ kbd {
   flex: 1;
   min-height: 0;
   padding: 12px 4px 8px 14px;
-  background: #0e0f12;
+  background: #181818;
 }
 
 .conversation {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .column {

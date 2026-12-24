@@ -11,7 +11,8 @@ import { run } from './lib/run.ts';
 import { asObject, asString } from './lib/values.ts';
 import type { CapySource } from './sources/capy/source.ts';
 import type { ClaudeSource } from './sources/claude/source.ts';
-import type { AgentTerminal, Terminals } from './terminals.ts';
+import { oneLine } from './lib/redact.ts';
+import { REMOTE_CONTROL, type AgentTerminal, type Terminals } from './terminals.ts';
 
 const ESCAPE = '\u001b';
 /** Key that starts and stops Claude Code's own dictation, in its "tap" mode. */
@@ -44,6 +45,16 @@ export class Actions {
     this.#capy = deps.capy;
   }
 
+  async readSuggestionSetting(): Promise<void> {
+    this.#hub.setMeta({ suggestions: await this.#claude.suggestions.isEverywhere() });
+  }
+
+  /** Lets every Claude session pass on its suggestions, through a hook in the user's settings. */
+  async setSuggestions(enabled: boolean): Promise<void> {
+    await this.#claude.suggestions.setEverywhere(enabled);
+    await this.readSuggestionSetting();
+  }
+
   async refreshAgents(): Promise<void> {
     this.#hub.setMeta({ agents: await listAgents(this.#config.value) });
   }
@@ -56,7 +67,12 @@ export class Actions {
     if (agent !== 'claude') return this.#run(program, first, cwd).key;
     await this.#requireSubscription();
     const id = randomUUID();
-    const args = [...(await this.#claudeOptions()), '--session-id', id, ...first];
+    const args = [
+      ...(await this.#claudeOptions(oneLine(text, 60) || 'Agent Cockpit')),
+      '--session-id',
+      id,
+      ...first,
+    ];
     return this.#run(program, args, cwd, `claude:${id}`).key;
   }
 
@@ -134,11 +150,32 @@ export class Actions {
   }
 
   /** Shows a session in the Claude desktop app, with the link Claude Code itself uses. */
+  /** Shows a session in Claude Desktop, which takes over the ones that run here. */
   async open(key: string): Promise<void> {
     const session = this.#session(key);
-    if (!session.canOpen) throw new Refusal('Cette session n’a pas d’application où s’ouvrir.');
+    if (!session.canOpen) throw new Refusal('Cette session ne peut pas s’ouvrir ailleurs pour l’instant.');
+    const terminal = this.#terminals.forKey(key);
+    if (terminal && !terminal.shared) await this.#release(session, terminal);
     const { ok } = await run('open', [`claude://resume?session=${encodeURIComponent(session.id)}`]);
     if (!ok) throw new Refusal('Claude Desktop ne s’est pas ouvert.');
+  }
+
+  setSharing(enabled: boolean): void {
+    this.#config.update({ sharing: enabled });
+    this.#hub.setMeta({ sharing: enabled });
+  }
+
+  /** Lets Claude's applications write in this session and the next ones. It restarts at once if it runs. */
+  async share(key: string): Promise<void> {
+    const session = this.#session(key);
+    const terminal = this.#terminals.forKey(key);
+    if (terminal && (await this.#claude.liveStatus(session.id)) !== 'idle') {
+      throw new Refusal('Claude travaille encore ici. Réessaie dès qu’il a répondu.');
+    }
+    this.setSharing(true);
+    if (!terminal || terminal.shared) return;
+    await this.#release(session, terminal);
+    await this.#continue(session);
   }
 
   setNotifications(enabled: boolean): void {
@@ -178,7 +215,7 @@ export class Actions {
       return this.#run(program, [...program.resume(session.id), ...first], session.cwd, session.key);
     }
     await this.#requireSubscription();
-    const options = await this.#claudeOptions();
+    const options = await this.#claudeOptions(session.title);
     const resume = program.resume(session.id);
     // Two processes writing one conversation lose messages: check again who holds it.
     const status = await this.#claude.liveStatus(session.id);
@@ -194,8 +231,17 @@ export class Actions {
     const fork = ['--fork-session', '--session-id', id, '--name', session.title];
     const copy = this.#run(program, [...options, ...resume, ...fork, ...first], session.cwd, `claude:${id}`);
     // The copy takes over; the original comes back if something new happens there.
-    this.#hub.mark(session.key, { hidden: true });
+    this.#hub.mark(session.key, { settled: true });
     return copy;
+  }
+
+  /** Stops the agent of a window and waits until nobody holds the conversation. */
+  async #release(session: Session, terminal: AgentTerminal): Promise<void> {
+    this.#terminals.close(terminal.id);
+    for (let attempt = 0; await this.#claude.liveStatus(session.id); attempt++) {
+      if (attempt === 10) throw new Refusal('Claude ne s’est pas arrêté ici. Réessaie dans un instant.');
+      await sleep(300);
+    }
   }
 
   async #requireSubscription(): Promise<void> {
@@ -207,11 +253,14 @@ export class Actions {
   }
 
   /**
-   * Turns on Claude Code's dictation for the windows of the cockpit only; the user's own settings
+   * Turns on Claude Code's dictation, and sharing if wanted, for the windows of the cockpit only; the user's own settings
    * are not modified. Claude Code dictates in the language it answers in.
    */
-  async #claudeOptions(): Promise<string[]> {
-    const settings: Record<string, unknown> = { voice: { enabled: true, mode: 'tap' } };
+  async #claudeOptions(title: string): Promise<string[]> {
+    const settings: Record<string, unknown> = {
+      voice: { enabled: true, mode: 'tap' },
+      hooks: { SubagentStop: [this.#claude.suggestions.hook] },
+    };
     const own = await readFile(join(this.#paths.claude, 'settings.json'), 'utf8')
       .then((content) => asObject(JSON.parse(content)))
       .catch(() => undefined);
@@ -220,7 +269,8 @@ export class Actions {
       const language = this.#config.value.language ?? system;
       if (language && language !== 'en') settings.language = language;
     }
-    return ['--settings', JSON.stringify(settings)];
+    const sharing = this.#config.value.sharing ? [`${REMOTE_CONTROL}=${title}`] : [];
+    return ['--settings', JSON.stringify(settings), ...sharing];
   }
 
   /** Terminal of a Claude session, refused while a prompt is open: Enter would answer it. */

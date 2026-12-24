@@ -1,4 +1,4 @@
-import { ExternalLink, GitBranch, GitPullRequest, Minimize2, Power } from 'lucide-react';
+import { Check, ExternalLink, GitBranch, GitPullRequest, Minimize2, Power, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -20,6 +20,34 @@ interface Props {
   onClose: () => void;
 }
 
+/** Which windows write in this conversation: the user may have it open in Claude too. */
+function Whereabouts({ session, attempt }: Pick<Props, 'session' | 'attempt'>) {
+  if (session.reach === 'copy') {
+    return (
+      <p className="hint">
+        Claude Desktop garde cette session pour lui. Ce que tu écris ici continue dans une copie, avec toute
+        la conversation.
+      </p>
+    );
+  }
+  if (session.agent !== 'claude' || session.reach !== 'direct') return null;
+  if (session.terminal?.shared) {
+    return <p className="hint">Partagée avec Claude : tu peux aussi y écrire là-bas.</p>;
+  }
+  return (
+    <p className="hint">
+      Pour écrire aussi depuis Claude :
+      <button
+        className="link"
+        title="Utilise Remote Control, qui garde la conversation sur les serveurs d’Anthropic"
+        onClick={() => void attempt(() => api.act(session.key, 'share'))}
+      >
+        activer le partage
+      </button>
+    </p>
+  );
+}
+
 /** A window, enlarged. */
 export function Focus({ session, threads, nameOf, onOpen, attempt, onClose }: Props) {
   const agentName = nameOf(session.agent);
@@ -27,7 +55,9 @@ export function Focus({ session, threads, nameOf, onOpen, attempt, onClose }: Pr
   const hasHistory = session.mission !== undefined || !terminal;
   const [choice, setChoice] = useState<'conversation' | 'terminal'>();
   // A prompt can only be answered in the terminal, so that is what opens then.
-  const [wantsTerminal] = useState(session.status === 'attention' || session.reach === 'terminal');
+  const [wantsTerminal] = useState(
+    session.status === 'attention' || (session.reach === 'terminal' && session.mission !== undefined),
+  );
   const preferred = wantsTerminal ? 'terminal' : 'conversation';
   const view = !terminal ? 'conversation' : !hasHistory ? 'terminal' : (choice ?? preferred);
 
@@ -67,6 +97,16 @@ export function Focus({ session, threads, nameOf, onOpen, attempt, onClose }: Pr
               <Power size={14} /> Arrêter
             </button>
           )}
+          <button
+            className="soft"
+            onClick={() => {
+              void api.mark(session.key, { settled: !session.settled });
+              onClose();
+            }}
+          >
+            {session.settled ? <Undo2 size={14} /> : <Check size={14} />}
+            {session.settled ? 'Rouvrir' : 'Terminé'}
+          </button>
           <button className="icon" title="Réduire (Échap)" onClick={onClose}>
             <Minimize2 size={16} />
           </button>
@@ -85,6 +125,7 @@ export function Focus({ session, threads, nameOf, onOpen, attempt, onClose }: Pr
                     onExpand={() => setChoice('terminal')}
                     autoFocus
                   />
+                  <Whereabouts session={session} attempt={attempt} />
                 </div>
               </>
             )}

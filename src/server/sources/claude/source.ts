@@ -1,13 +1,14 @@
 import type { ChatPage, PlanUsage, Status, SubAgent, Task } from '../../../shared/types.ts';
+import type { Paths } from '../../config.ts';
 import type { Store } from '../../store.ts';
 import { HistoryIndex } from '../history-index.ts';
-import { hasUnfinished, type History } from '../history.ts';
-import { suggestReplies } from '../replies.ts';
+import type { History } from '../history.ts';
 import { sessionKey, type Observed, type Sink, type Source } from '../source.ts';
 import { DesktopMetadata, type DesktopSession } from './desktop.ts';
 import { LiveSessions, type LiveSession } from './live.ts';
 import { readChat } from './messages.ts';
 import { isRelevant, reduceClaude } from './reducer.ts';
+import { Suggestions, type Suggestion } from './suggestions.ts';
 
 const AGENT = 'claude';
 const SESSION_FILE = /^[^/]+\/([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/;
@@ -19,6 +20,7 @@ export interface Facts {
   history?: History;
   desktop?: DesktopSession;
   live?: LiveSession;
+  suggestion?: Suggestion;
 }
 
 const WAITING: Record<string, string> = {
@@ -27,13 +29,15 @@ const WAITING: Record<string, string> = {
   'sandbox request': 'Attend une autorisation réseau',
 };
 
+type Judgement = Pick<Observed, 'status' | 'headline' | 'ask'>;
+
 /** State of a session, from the most to the least authoritative evidence. */
-export function judge({ history, desktop, live }: Facts): { status: Status; headline?: string } {
+export function judge({ history, desktop, live }: Facts): Judgement {
+  const said = history?.said;
   if (live?.status === 'waiting') {
     const waiting = WAITING[live.waitingFor ?? ''] ?? 'Attend ton intervention';
-    return { status: 'attention', headline: history?.prompt?.text ?? waiting };
+    return { status: 'attention', headline: said, ask: history?.prompt?.text ?? waiting };
   }
-  const said = history?.said;
   if (live?.status === 'busy') return { status: 'working', headline: said };
 
   const lastAt = Math.max(history?.lastAt ?? 0, desktop?.lastActivityAt ?? 0);
@@ -44,13 +48,15 @@ export function judge({ history, desktop, live }: Facts): { status: Status; head
 
   const summary = desktop?.summary;
   const question = history?.question ?? desktop?.ask;
+  // Once the agent has summed up its turn, its last words are that summary.
+  const headline = (history?.proposed ? said : summary?.detail) || said;
   if (summary?.category === 'blocked') {
-    return { status: 'attention', headline: question ?? (summary.action || said) };
+    return { status: 'attention', headline, ask: question ?? (summary.action || undefined) };
   }
-  if (summary) return { status: 'done', headline: question ?? said ?? summary.detail };
+  if (summary) return { status: 'done', headline, ask: question };
   if (history?.turn === 'agent') return { status: 'idle', headline: 'Interrompue avant la fin' };
   if (history?.mission) {
-    return { status: history.proposed?.length ? 'attention' : 'done', headline: question ?? said };
+    return { status: history.proposed?.length ? 'attention' : 'done', headline, ask: question };
   }
   return { status: live ? 'idle' : 'unknown' };
 }
@@ -68,6 +74,14 @@ function settleSubAgents(agents: SubAgent[], running: boolean): SubAgent[] {
     : agents.map((agent) => (agent.status === 'running' ? { ...agent, status: 'done' } : agent));
 }
 
+/** What the user can send as is. Only the agent's own words: the cockpit makes none up. */
+function readyReplies({ history, live, suggestion }: Facts, status: Status): string[] {
+  // A prompt is answered with its own choices, not with a message.
+  if (status === 'working' || live?.status === 'waiting') return [];
+  const current = suggestion && suggestion.promptId === history?.promptId ? [suggestion.text] : [];
+  return [...new Set([...current, ...(history?.proposed ?? [])])];
+}
+
 /** Agents and scripts also run Claude Code; those runs leave files that nobody will come back to. */
 function isHelperRun(history?: History): boolean {
   return !history?.mission || history.headless === true || SCRATCHPAD.test(history.cwd ?? '');
@@ -77,7 +91,7 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
   const { history, desktop, live } = facts;
   if (!desktop && !live && isHelperRun(history)) return undefined;
   if (desktop?.archived && !live) return undefined;
-  const { status, headline } = judge(facts);
+  const { status, headline, ask } = judge(facts);
   const tasks = settleTasks(history?.tasks ?? [], status);
   const running = live !== undefined && live.status !== 'unknown';
   const pullRequests = [...(desktop?.pullRequests ?? [])];
@@ -94,17 +108,9 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
     model: history?.model ?? desktop?.model,
     status,
     headline,
-    doing: status === 'working' ? history?.doing : undefined,
-    // A prompt is answered with its own choices, not with a message.
-    replies:
-      live?.status === 'waiting'
-        ? []
-        : suggestReplies({
-            status,
-            proposed: history?.proposed,
-            question: history?.question,
-            unfinished: history?.turn === 'agent' || hasUnfinished(tasks),
-          }),
+    detail: status === 'working' ? history?.doing : history?.said,
+    ask,
+    replies: readyReplies(facts, status),
     live: running,
     startedAt: history?.startedAt ?? desktop?.createdAt,
     lastAt: Math.max(history?.lastAt ?? 0, desktop?.lastActivityAt ?? 0),
@@ -129,9 +135,10 @@ export class ClaudeSource implements Source {
   readonly #index: HistoryIndex;
   readonly #desktop: DesktopMetadata;
   readonly #live: LiveSessions;
+  readonly suggestions: Suggestions;
   #sink?: Sink;
 
-  constructor(paths: { claude: string; claudeDesktop: string }, store: Store, events: ClaudeEvents) {
+  constructor(paths: Omit<Paths, 'codex'>, store: Store, events: ClaudeEvents) {
     this.#index = new HistoryIndex(
       {
         agent: AGENT,
@@ -154,6 +161,9 @@ export class ClaudeSource implements Source {
       (desktop) => this.#merge(desktop.id, { desktop }),
       (usage) => events.usage(usage),
     );
+    this.suggestions = new Suggestions(paths, (suggestion) =>
+      this.#merge(suggestion.sessionId, { suggestion }),
+    );
     this.#live = new LiveSessions(paths.claude, (live) => {
       for (const id of new Set([...live.keys(), ...this.#facts.keys()])) {
         const [before, after] = [this.#facts.get(id)?.live, live.get(id)];
@@ -164,7 +174,7 @@ export class ClaudeSource implements Source {
 
   async start(sink: Sink): Promise<void> {
     this.#sink = sink;
-    await Promise.all([this.#desktop.start(), this.#live.start()]);
+    await Promise.all([this.#desktop.start(), this.#live.start(), this.suggestions.start()]);
     await this.#index.start();
   }
 
@@ -172,6 +182,7 @@ export class ClaudeSource implements Source {
     this.#index.stop();
     this.#desktop.stop();
     this.#live.stop();
+    this.suggestions.stop();
   }
 
   async messages(id: string, before?: number): Promise<ChatPage | undefined> {

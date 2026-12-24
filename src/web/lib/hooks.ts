@@ -27,3 +27,17 @@ export function useNow(every = 30_000): number {
   }, [every]);
   return now;
 }
+
+/** Whether a condition has held for a while, to stay silent about a passing one. */
+export function useLasting(condition: boolean, delay: number): boolean {
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (!condition) return;
+    const timer = setTimeout(() => setLasting(true), delay);
+    return () => {
+      clearTimeout(timer);
+      setLasting(false);
+    };
+  }, [condition, delay]);
+  return lasting;
+}

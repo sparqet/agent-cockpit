@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { Menu } from './menu.tsx';
 
 interface Props {
   /** Shown while nothing is checked, which means everything. */
@@ -11,41 +11,30 @@ interface Props {
 
 /** A small menu to pick several values. */
 export function Checklist({ label, options, checked, onChange }: Props) {
-  const box = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const close = (event: Event) => {
-      const inside = event.target instanceof Node && box.current?.contains(event.target);
-      const escaped = event instanceof KeyboardEvent && event.key === 'Escape';
-      if (box.current && (escaped || (event.type === 'pointerdown' && !inside))) box.current.open = false;
-    };
-    window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', close);
-    return () => {
-      window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', close);
-    };
-  }, []);
-  const [first] = checked;
+  const [first, ...others] = checked;
+  const chosen = others.length > 0 ? `${first} +${others.length}` : first;
   return (
-    <details className="checklist" ref={box}>
-      <summary className={checked.length > 0 ? 'on' : ''}>
-        {first ? `${first}${checked.length > 1 ? ` +${checked.length - 1}` : ''}` : label}
-        <ChevronDown size={13} />
-      </summary>
-      <div>
-        {options.map((option) => (
-          <label key={option}>
-            <input
-              type="checkbox"
-              checked={checked.includes(option)}
-              onChange={() => onChange(toggled(checked, option))}
-            />
-            {option}
-          </label>
-        ))}
-        {first && <button onClick={() => onChange([])}>Tout afficher</button>}
-      </div>
-    </details>
+    <Menu
+      className={`field ${first ? 'on' : ''}`}
+      label={
+        <>
+          {chosen ?? label}
+          <ChevronDown size={13} />
+        </>
+      }
+    >
+      {options.map((option) => (
+        <label key={option}>
+          <input
+            type="checkbox"
+            checked={checked.includes(option)}
+            onChange={() => onChange(toggled(checked, option))}
+          />
+          {option}
+        </label>
+      ))}
+      {first && <button onClick={() => onChange([])}>Tout afficher</button>}
+    </Menu>
   );
 }
 

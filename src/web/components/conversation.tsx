@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import Markdown from 'react-markdown';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatItem } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -7,7 +7,24 @@ import { onMessages } from '../lib/cockpit.ts';
 
 const NEAR_BOTTOM = 120;
 
-function Item({ item }: { item: ChatItem }) {
+const PLUGINS = [remarkGfm];
+const COMPONENTS: Components = {
+  a: ({ href, children }) => (
+    <a href={href} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  ),
+  // A remote image would tell its server that the conversation was read.
+  img: ({ alt }) => <em>[image{alt ? ` : ${alt}` : ''}]</em>,
+};
+
+/** Formatting is the slow part of a long conversation: only what changed is done again. */
+const Item = memo(ItemView, (a, b) => {
+  const sameTool = a.item.tool?.done === b.item.tool?.done && a.item.tool?.output === b.item.tool?.output;
+  return a.item.id === b.item.id && a.item.text === b.item.text && sameTool;
+});
+
+function ItemView({ item }: { item: ChatItem }) {
   if (item.tool) {
     const { name, summary, input, output, failed, done } = item.tool;
     return (
@@ -23,18 +40,7 @@ function Item({ item }: { item: ChatItem }) {
   }
   return (
     <div className={`message ${item.role}`}>
-      <Markdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          a: ({ href, children }) => (
-            <a href={href} target="_blank" rel="noreferrer">
-              {children}
-            </a>
-          ),
-          // A remote image would tell its server that the conversation was read.
-          img: ({ alt }) => <em>[image{alt ? ` : ${alt}` : ''}]</em>,
-        }}
-      >
+      <Markdown remarkPlugins={PLUGINS} components={COMPONENTS}>
         {item.text ?? ''}
       </Markdown>
     </div>
@@ -76,7 +82,8 @@ export function Conversation({ sessionKey }: { sessionKey: string }) {
     setBefore(page.before);
   };
   const onScroll = () => {
-    const { scrollHeight, scrollTop, clientHeight } = box.current ?? new HTMLDivElement();
+    if (!box.current) return;
+    const { scrollHeight, scrollTop, clientHeight } = box.current;
     following.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM;
   };
 

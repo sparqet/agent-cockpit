@@ -56,8 +56,7 @@ test('capy: reads threads and what they ask', () => {
   assert.ok(first && second);
   const observed = observeCapy(first, 'team/app');
   assert.equal(observed.status, 'attention');
-  assert.equal(observed.headline, 'Merge now?');
-  assert.deepEqual(observed.replies, ['Oui, vas-y']);
+  assert.equal(observed.ask, 'Merge now?');
   assert.equal(observeCapy(second).status, 'working');
   assert.equal(second.model, undefined);
 });

@@ -8,10 +8,11 @@ import { Tile } from './components/tile.tsx';
 import { TopBar } from './components/top-bar.tsx';
 import { api } from './lib/api.ts';
 import { useCockpit } from './lib/cockpit.ts';
-import { useNow, useStored } from './lib/hooks.ts';
-import { inSections, isCurrent, matches, toCards } from './lib/wall.ts';
+import { useLasting, useNow, useStored } from './lib/hooks.ts';
+import { ago, inSections, isCurrent, matches, toCards } from './lib/wall.ts';
 
 const ERROR_SHOWN = 7000;
+const OFFLINE_AFTER = 2000;
 const FRESH_SHOWN = 2500;
 const isTyping = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input, textarea, select, .agent-terminal') !== null;
@@ -31,10 +32,12 @@ function countBy(sessions: Session[], by: (session: Session) => string): Map<str
 export function App() {
   const { state, connected } = useCockpit();
   const now = useNow();
+  const offline = useLasting(!connected, OFFLINE_AFTER);
   const [agents, setAgents] = useStored<string[]>('agents', []);
   const [projects, setProjects] = useStored<string[]>('projects', []);
-  const [folded, setFolded] = useStored<string[]>('folded', []);
+  const [folded, setFolded] = useStored<string[]>('folded-groups', ['settled']);
   const [dark, setDark] = useStored('dark', matchMedia('(prefers-color-scheme: dark)').matches);
+  const [declined, setDeclined] = useStored('suggestions-declined', false);
   const [search, setSearch] = useState('');
   const [all, setAll] = useState(false);
   const [focused, setFocused] = useState<string>();
@@ -71,11 +74,13 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [focused, creating]);
 
-  /** Runs an action, points to the window where it takes place, and shows why it failed. */
+  /** Runs an action, follows it to the window where it takes place, and shows why it failed. */
   const attempt = useCallback(async (action: () => Promise<{ key: string } | undefined>) => {
     try {
       const target = await action();
       setFresh(target?.key);
+      // The answer may come in another window: an enlarged one must not stay on the old conversation.
+      if (target) setFocused((current) => current && target.key);
       return true;
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -85,6 +90,11 @@ export function App() {
   const close = useCallback(() => setFocused(undefined), []);
   const stopCreating = useCallback(() => setCreating(false), []);
 
+  const known = state?.agents;
+  const nameOf = useCallback(
+    (id: string) => known?.find((agent) => agent.id === id)?.name ?? id.charAt(0).toUpperCase() + id.slice(1),
+    [known],
+  );
   const sessions = useMemo(() => state?.sessions ?? [], [state]);
   const current = sessions.filter((session) => all || search !== '' || isCurrent(session, now));
   const older = sessions.length - current.length;
@@ -96,8 +106,7 @@ export function App() {
       isChosen(session.project, projects, projectNames) &&
       (search === '' || matches(session, search)),
   );
-  const names = new Map(state?.agents.map((agent) => [agent.id, agent.name]));
-  const nameOf = (agent: string) => names.get(agent) ?? agent.charAt(0).toUpperCase() + agent.slice(1);
+  const passOnSuggestions = (enabled: boolean) => attempt(() => api.suggestions(enabled));
   const focusedSession = sessions.find((session) => session.key === focused);
   const claude = state?.agents.find((agent) => agent.id === 'claude');
 
@@ -117,6 +126,9 @@ export function App() {
         searchBox={searchBox}
         usage={state?.usage}
         notifications={state?.notifications ?? false}
+        sharing={state?.sharing ?? false}
+        suggestions={state?.suggestions ?? false}
+        onSuggestions={() => void passOnSuggestions(!state?.suggestions)}
         dark={dark}
         onTheme={() => setDark(!dark)}
         onNew={() => setCreating(true)}
@@ -140,8 +152,25 @@ export function App() {
           </button>
         </div>
       )}
-      {state && !connected && (
-        <div className="banner">Le cockpit ne répond plus. Relance-le pour continuer.</div>
+      {claude?.signedIn && state && !state.suggestions && !declined && (
+        <div className="banner">
+          <span>
+            Afficher ici les réponses que Claude te propose dans Claude Desktop ? Cela ajoute un hook à tes
+            réglages Claude Code, sans consommer de tokens.
+          </span>
+          <button className="primary" onClick={() => void passOnSuggestions(true)}>
+            Activer
+          </button>
+          <button className="soft" onClick={() => setDeclined(true)}>
+            Non merci
+          </button>
+        </div>
+      )}
+      {offline && (
+        <div className="banner">
+          <span>Le cockpit ne répond pas. Relance-le dans son terminal :</span>
+          <code>npm start</code>
+        </div>
       )}
       {state?.reading && (
         <div className="banner">
@@ -165,7 +194,7 @@ export function App() {
                   key={card.session.key}
                   card={card}
                   nameOf={nameOf}
-                  now={now}
+                  when={ago(card.session.lastAt, now)}
                   fresh={card.session.key === fresh}
                   attempt={attempt}
                   onExpand={setFocused}

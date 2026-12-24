@@ -22,7 +22,7 @@ export class Hub implements Sink {
   readonly #onNeed: (session: Session) => void;
   readonly #schedule = coalesce<'flush'>(120, () => this.#flush());
   readonly #dirty = new Set<string>();
-  #meta: Meta = { version: '', agents: [], notifications: false };
+  #meta: Meta = { version: '', agents: [], notifications: false, suggestions: false, sharing: false };
 
   constructor(store: Store, onNeed: (session: Session) => void) {
     this.#store = store;
@@ -85,11 +85,11 @@ export class Hub implements Sink {
     this.#emit({ type: 'meta', meta: this.#meta });
   }
 
-  mark(key: string, patch: { pinned?: boolean; hidden?: boolean }): void {
+  mark(key: string, patch: { pinned?: boolean; settled?: boolean }): void {
     const current = this.#marks.get(key) ?? { pinned: false };
     const marks: Marks = {
       pinned: patch.pinned ?? current.pinned,
-      hiddenAt: patch.hidden === undefined ? current.hiddenAt : patch.hidden ? Date.now() : undefined,
+      settledAt: patch.settled === undefined ? current.settledAt : patch.settled ? Date.now() : undefined,
     };
     this.#marks.set(key, marks);
     this.#store.saveMarks(key, marks);
@@ -178,7 +178,8 @@ function buildSession(
     model: observed?.model,
     status: observed?.status ?? 'unknown',
     headline: observed?.headline,
-    doing: observed?.doing,
+    detail: observed?.detail,
+    ask: observed?.ask,
     replies: observed?.replies ?? [],
     live: observed?.live ?? terminal !== undefined,
     startedAt: observed?.startedAt ?? terminal?.startedAt,
@@ -188,23 +189,24 @@ function buildSession(
     pullRequests: observed?.pullRequests ?? [],
     leads: observed?.leads ?? [],
     reach: observed?.reach ?? 'none',
-    canOpen: observed?.canOpen === true && !terminal,
+    canOpen: observed?.canOpen ?? false,
     canInterrupt: observed?.canInterrupt ?? false,
     canDictate: false,
     pinned: marks.pinned,
-    hidden: false,
+    settled: false,
   };
   if (terminal) {
     const claudeReady = isClaude && observed?.live === true;
     session.reach = claudeReady ? 'direct' : 'terminal';
     session.canInterrupt = claudeReady && session.status === 'working';
+    // Claude Desktop takes over a conversation of the cockpit once it rests.
+    session.canOpen = claudeReady && session.mission !== undefined && session.status !== 'working';
     session.terminal = {
       id: terminal.id,
       listening: terminal.listening,
+      shared: terminal.shared,
       screen: following && !terminal.listening ? undefined : terminal.lines(),
     };
-    const suggestion = claudeReady && session.status !== 'working' ? terminal.suggestion() : undefined;
-    if (suggestion) session.replies = [suggestion, ...session.replies];
     if (terminal.failed) {
       session.status = 'error';
       session.headline = 'L’agent n’a pas pu démarrer';
@@ -214,7 +216,7 @@ function buildSession(
     }
   }
   session.canDictate = isClaude && ['direct', 'resume', 'copy'].includes(session.reach);
-  const news = session.status !== 'working' && session.lastAt > (marks.hiddenAt ?? 0);
-  session.hidden = marks.hiddenAt !== undefined && !news;
+  const news = session.status === 'working' || session.lastAt > (marks.settledAt ?? 0);
+  session.settled = marks.settledAt !== undefined && !news;
   return session;
 }

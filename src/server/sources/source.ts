@@ -13,7 +13,8 @@ export interface Observed {
   model?: string;
   status: Status;
   headline?: string;
-  doing?: string;
+  detail?: string;
+  ask?: string;
   replies?: string[];
   live: boolean;
   startedAt?: number;

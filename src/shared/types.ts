@@ -48,11 +48,13 @@ export interface Session {
   branch?: string;
   model?: string;
   status: Status;
-  /** The one sentence to read: what it needs, what it says, or how it ended. */
+  /** Where it stands, in one sentence written by the agent or its application. */
   headline?: string;
-  /** What it is doing at this moment, when it describes its actions. */
-  doing?: string;
-  /** Messages ready to send, the best one first. */
+  /** More about it: the action under way, or what the agent last said. */
+  detail?: string;
+  /** What it expects from the user. */
+  ask?: string;
+  /** Messages the agent proposes, ready to send, the best one first. */
   replies: string[];
   /** Whether a process holds the session right now. */
   live: boolean;
@@ -71,7 +73,8 @@ export interface Session {
   canDictate: boolean;
   terminal?: TerminalInfo;
   pinned: boolean;
-  hidden: boolean;
+  /** Whether the user declared it finished. An agent that stops running does not decide that. */
+  settled: boolean;
 }
 
 interface TerminalInfo {
@@ -79,6 +82,8 @@ interface TerminalInfo {
   /** Last lines on screen, sent for agents without a readable history and while dictating. */
   screen?: string[];
   listening: boolean;
+  /** Whether Claude's own applications can write in it too. */
+  shared: boolean;
 }
 
 export interface Agent {
@@ -106,6 +111,10 @@ export interface CockpitState {
   agents: Agent[];
   usage?: PlanUsage;
   notifications: boolean;
+  /** Whether Claude sessions started elsewhere send the message they suggest. */
+  suggestions: boolean;
+  /** Whether the Claude sessions started here can be written in from Claude's applications too. */
+  sharing: boolean;
   reading?: { done: number; total: number };
 }
 

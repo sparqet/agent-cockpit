@@ -1,11 +1,11 @@
-import { Check, CircleDashed, Hand, LoaderCircle, Moon, TriangleAlert } from 'lucide-react';
+import { CircleDashed, Hand, LoaderCircle, MessageSquare, Moon, TriangleAlert } from 'lucide-react';
 import type { Status } from '../../shared/types.ts';
 
-const LOOK: Record<Status, { label: string; icon: typeof Check }> = {
+const LOOK: Record<Status, { label: string; icon: typeof Hand }> = {
   working: { label: 'En cours', icon: LoaderCircle },
   attention: { label: 'T’attend', icon: Hand },
   error: { label: 'Bloqué', icon: TriangleAlert },
-  done: { label: 'Terminé', icon: Check },
+  done: { label: 'A répondu', icon: MessageSquare },
   idle: { label: 'Au repos', icon: Moon },
   unknown: { label: 'Inconnu', icon: CircleDashed },
 };

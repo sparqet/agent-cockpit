@@ -1,6 +1,5 @@
 import type { Lead, PullRequest, SubAgent, Task } from '../../shared/types.ts';
-import { headline, oneLine } from '../lib/redact.ts';
-import { closingQuestion } from './replies.ts';
+import { closingQuestion, headline, oneLine } from '../lib/redact.ts';
 
 /** Summary of a conversation file, built line by line and stored between two runs. */
 export interface History {
@@ -10,6 +9,8 @@ export interface History {
   cwd?: string;
   branch?: string;
   title?: string;
+  /** Id Claude Code gives to the request under way; suggestions refer to it. */
+  promptId?: string;
   /** Last request of the user. */
   mission?: string;
   model?: string;
@@ -87,8 +88,4 @@ export function newMission(history: History, text: string): void {
     history.tasks = [];
     history.taskIds = [];
   }
-}
-
-export function hasUnfinished(tasks: Task[]): boolean {
-  return tasks.some((task) => task.status !== 'completed');
 }

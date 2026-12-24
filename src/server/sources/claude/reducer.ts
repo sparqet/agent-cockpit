@@ -202,6 +202,7 @@ function assistant(history: History, entry: Json): void {
 }
 
 function user(history: History, entry: Json): void {
+  history.promptId = asString(entry.promptId) ?? history.promptId;
   const content = asObject(entry.message)?.content;
   for (const item of asArray(content)) {
     const block = asObject(item);

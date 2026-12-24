@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { Suggestions, type Suggestion } from '../src/server/sources/claude/suggestions.ts';
+import { fakeWorld, until, type World } from './helpers/world.ts';
+
+const OWN = {
+  language: 'fr',
+  hooks: { SubagentStop: [{ hooks: [{ type: 'command', command: 'true' }] }], Stop: [] },
+};
+let world: World;
+let suggestions: Suggestions;
+let settings: string;
+const received: Suggestion[] = [];
+
+before(async () => {
+  world = fakeWorld();
+  settings = join(world.paths.claude, 'settings.json');
+  suggestions = new Suggestions(world.paths, (suggestion) => received.push(suggestion));
+  await suggestions.start();
+});
+
+after(() => {
+  suggestions.stop();
+  world.cleanUp();
+});
+
+test('the hook hands over what Claude suggests', async () => {
+  const input = { session_id: 's', prompt_id: 'p', agent_type: '', last_assistant_message: 'go on' };
+  execFileSync('/bin/sh', ['-c', suggestions.hook.hooks[0]?.command ?? ''], { input: JSON.stringify(input) });
+  await until(() => received.length === 1);
+  assert.deepEqual(received[0], { sessionId: 's', promptId: 'p', text: 'go on' });
+});
+
+test('turning it on and off leaves the rest of the settings as it was', async () => {
+  writeFileSync(settings, JSON.stringify(OWN));
+  await suggestions.setEverywhere(true);
+  await suggestions.setEverywhere(true);
+  const current = JSON.parse(readFileSync(settings, 'utf8')) as typeof OWN;
+  assert.equal(current.hooks.SubagentStop.length, 2);
+  assert.equal(await suggestions.isEverywhere(), true);
+  await suggestions.setEverywhere(false);
+  assert.deepEqual(JSON.parse(readFileSync(settings, 'utf8')), OWN);
+});
+
+test('a settings file it cannot read is left alone', async () => {
+  writeFileSync(settings, '{ broken');
+  await assert.rejects(suggestions.setEverywhere(true), /illisible/);
+  assert.equal(readFileSync(settings, 'utf8'), '{ broken');
+});

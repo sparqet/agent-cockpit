@@ -5,17 +5,19 @@
 **A wall of small live windows, one per AI coding agent.**<br>
 See each one move forward, talk to it, enlarge it with a click.
 
-![The wall: two agents waiting for an answer, three at work, one done](docs/wall.jpg)
+![The wall: two agents waiting for an answer, three at work, one ready for more](docs/wall.jpg)
 
 </div>
 
 Running several agents at once means switching between windows to find out which one is done and which
 one is stuck. Agent Cockpit puts them all on one local page, the ones that need you first.
 
-- **One glance per window.** The agent's logo, its progress through the steps it declared, and one sentence:
-  what it is doing, what it asks, or how it ended. No invented percentage.
+- **One glance per window.** What you asked, the steps done, where it stands, and what it expects from you. No
+  invented percentage.
 - **Answers ready to send.** The agent's proposed replies wait in the box: <kbd>Tab</kbd> takes one,
   <kbd>Tab</kbd> again the next, <kbd>Enter</kbd> sends it.
+- **You decide what is finished.** An agent that stops running is ready for more; it leaves the wall when you
+  press **Terminé**.
 - **Your managers first.** When a Claude session gives work to Capy threads, they are listed in its window, and
   the window stays under way until they finish. You talk to Claude.
 - **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.
@@ -75,17 +77,26 @@ your password or your tokens.
 Two programs writing the same conversation lose messages. The cockpit therefore never types into a session
 that Claude Desktop or another terminal holds:
 
-- **at rest there:** your message continues it in a copy, which takes its place on the wall;
+- **at rest there:** your message continues it in a copy, with the whole conversation;
 - **at work there:** the window shows its progress, and **Ouvrir** brings you to it.
 
-Sessions started from the cockpit have no such limit.
+Claude Desktop lets go of a session some time after its last answer. Your message then continues the session
+itself, not a copy.
 
-### Where ready answers come from
+To write in one session from both sides, turn on **Écrire aussi depuis Claude** in the settings, or press
+**activer le partage** under a conversation. Claude sessions started or continued here then use Claude Code's
+[Remote Control](https://code.claude.com/docs/en/remote-control): they are open to Claude Desktop, claude.ai and
+the mobile app too, and Anthropic keeps their transcript on its servers. It is off by default.
 
-The cockpit asks no model. It shows, in this order: the message Claude Code suggests in its own terminal, the
-answers Claude prepared when it ended its turn in Claude Desktop, then a plain answer such as "Oui, vas-y"
-or "Continue" when only one fits. Claude Code's suggestions count slightly toward your plan, as in any terminal;
-its `promptSuggestionEnabled` setting turns them off.
+### Where the texts come from
+
+The cockpit asks no model and makes nothing up. A window shows your last request, the summary that Claude
+Desktop or the agent wrote at the end of its turn (sometimes in English), and what it expects from you.
+
+Ready answers are the message Claude Code suggests next, then the answers Claude prepared when it ended its
+turn. For sessions that run in Claude Desktop, press **Activer** when the cockpit offers it: this adds a
+[hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings that hands over each suggestion, and
+the same switch removes it. Suggestions count slightly toward your plan, as in any Claude Code window.
 
 ### Limits
 
@@ -104,6 +115,7 @@ its `promptSuggestionEnabled` setting turns them off.
 | Key        | Meaning                                                                       |
 | ---------- | ----------------------------------------------------------------------------- |
 | `port`     | Local port, 4400 by default                                                   |
+| `sharing`  | `true` to write in the Claude sessions of the cockpit from Claude too         |
 | `language` | Dictation language, such as `"fr"`; the system language by default            |
 | `agents`   | Your own agents: `[{ "id": "aider", "name": "Aider", "command": ["aider"] }]` |
 | `capy`     | Command of a Capy MCP server, or `null` to leave Capy out                     |
@@ -118,7 +130,8 @@ Shortcuts: <kbd>Tab</kbd> ready answer, <kbd>N</kbd> new agent, <kbd>/</kbd> sea
 - The server listens on `127.0.0.1` only, and requires a secret link that the launcher opens for you.
 - Requests from other sites are refused.
 - API keys, tokens and passwords are masked in conversations. Terminals show what the agent shows.
-- Agents' files are read, never written. To uninstall, delete this folder, `~/.agent-cockpit` and the
+- Agents' files are read, never written, except your Claude Code settings if you turn on the suggestions of
+  Claude Desktop. To uninstall, delete this folder, `~/.agent-cockpit` and the
   app if you added it.
 - Agents run with your own settings and permissions, as in a terminal.
 

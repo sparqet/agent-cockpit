@@ -31,9 +31,9 @@ export function useCockpit(): { state?: CockpitState; connected: boolean } {
   const [connected, setConnected] = useState(false);
   useEffect(() => {
     const events = new EventSource('/api/events');
-    events.onopen = () => setConnected(true);
     events.onerror = () => setConnected(false);
     events.onmessage = ({ data }: MessageEvent<string>) => {
+      setConnected(true);
       const event = JSON.parse(data) as ServerEvent;
       if (event.type === 'messages') messageListeners.get(event.key)?.forEach((listener) => listener());
       else setState((current) => apply(current, event));

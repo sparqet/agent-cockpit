@@ -1,8 +1,8 @@
-import { Maximize2, Pin, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { Check, Hand, Maximize2, Pin, Undo2 } from 'lucide-react';
+import { memo, useEffect, useRef } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
-import { ago, type Card } from '../lib/wall.ts';
+import { sameCard, type Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { Composer } from './composer.tsx';
 import { Progress } from './progress.tsx';
@@ -15,35 +15,48 @@ const MAX_THREADS = 3;
 interface Props {
   card: Card;
   nameOf: (agent: string) => string;
-  now: number;
+  /** How long ago something happened there. */
+  when: string;
   /** Set for a moment after the user acted on this window, or opened it. */
   fresh: boolean;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
   onExpand: (key: string) => void;
 }
 
-/** The one thing to read: the step under way, or what the agent says. */
+/** Where things stand, readable at a glance: what was asked, how it goes, what is expected. */
 function Gist({ session }: { session: Session }) {
-  const { status, terminal, headline, doing } = session;
-  const step = session.tasks.find((task) => task.status === 'in_progress')?.title;
+  const { status, terminal, title, mission, headline, detail, ask } = session;
   if (terminal?.screen && !headline) {
     const lines = terminal.screen.filter((line) => line.trim() !== '').slice(-SCREEN_LINES);
     return <pre className="screen">{lines.join('\n') || 'Démarrage…'}</pre>;
   }
-  if (status !== 'working')
-    return <p className="gist">{headline ?? session.mission ?? 'Clique pour lire la conversation'}</p>;
-  const main = step ?? headline ?? session.mission;
+  const news = headline === ask ? undefined : headline;
+  const more = [headline, ask].includes(detail) ? undefined : detail;
   return (
     <>
-      <p className="gist">{main ?? 'Au travail'}</p>
-      {doing && doing !== main && <p className="doing">{doing}</p>}
+      {mission && mission !== title && (
+        <p className="mission" title={mission}>
+          <b>Toi</b> {mission}
+        </p>
+      )}
+      <Progress tasks={session.tasks} />
+      {(news || !ask) && (
+        <p className="gist">{news ?? (status === 'working' ? 'Au travail' : 'Clique pour lire')}</p>
+      )}
+      {more && <p className="detail">{more}</p>}
+      {ask && (
+        <p className="ask">
+          <Hand size={13} /> <span>{ask}</span>
+        </p>
+      )}
     </>
   );
 }
 
 /** One small window: who works, on what, how far it got, and a way to answer. */
-export function Tile({ card, nameOf, now, fresh, attempt, onExpand }: Props) {
+function TileView({ card, nameOf, when, fresh, attempt, onExpand }: Props) {
   const { session, threads, status } = card;
+  const pr = session.pullRequests.at(-1);
   const expand = () => onExpand(session.key);
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -64,10 +77,10 @@ export function Tile({ card, nameOf, now, fresh, attempt, onExpand }: Props) {
           </button>
           <button
             className="icon"
-            title="Masquer jusqu’à ce qu’il y ait du nouveau"
-            onClick={() => void api.mark(session.key, { hidden: true })}
+            title={session.settled ? 'Remettre avec les autres' : 'Terminée : la ranger'}
+            onClick={() => void api.mark(session.key, { settled: !session.settled })}
           >
-            <X size={14} />
+            {session.settled ? <Undo2 size={13} /> : <Check size={14} />}
           </button>
           <button className="icon" title="Agrandir" onClick={expand}>
             <Maximize2 size={13} />
@@ -77,9 +90,9 @@ export function Tile({ card, nameOf, now, fresh, attempt, onExpand }: Props) {
       </header>
       <div className="tile-body" onClick={expand}>
         <p className="where">
-          {session.project} · {ago(session.lastAt, now)}
+          {session.project} · {when}
+          {pr && ` · PR n° ${pr.number}`}
         </p>
-        <Progress tasks={session.tasks} />
         <Gist session={session} />
       </div>
       <Threads threads={threads.slice(0, MAX_THREADS)} nameOf={nameOf} onOpen={onExpand} />
@@ -87,3 +100,13 @@ export function Tile({ card, nameOf, now, fresh, attempt, onExpand }: Props) {
     </article>
   );
 }
+
+/** Drawn again only when something it shows changes: the wall holds many windows. */
+export const Tile = memo(
+  TileView,
+  (before, after) =>
+    sameCard(before.card, after.card) &&
+    before.when === after.when &&
+    before.fresh === after.fresh &&
+    before.nameOf === after.nameOf,
+);

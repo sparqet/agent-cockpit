@@ -98,7 +98,7 @@ test('continues in a copy when another application holds the session', async () 
   const launch = await waitForLaunch('Continue');
   assert.ok(launch.includes('--fork-session'));
   assert.equal(launch[launch.indexOf('--resume') + 1], HELD);
-  await until(() => session(`claude:${HELD}`).hidden);
+  await until(() => session(`claude:${HELD}`).settled);
 });
 
 test('refuses to touch a session at work elsewhere', async () => {
@@ -120,13 +120,27 @@ test('resumes a free session itself, then types into it', async () => {
   assert.equal(world.typed(), '\u001b[200~two\nlines[A\u001b[201~\r');
 });
 
-test('dictates with the agent’s own voice key, and passes on the message it suggests next', async () => {
+test('dictates with the agent’s own voice key', async () => {
   const key = `claude:${FREE}`;
   assert.equal((await act(FREE, 'dictate')).code, 200);
   await until(() => session(key).terminal?.listening === true);
   assert.equal((await act(FREE, 'dictate')).code, 200);
   await until(() => session(key).terminal?.listening === false);
-  assert.equal(session(key).replies[0], 'Now run the tests');
+});
+
+test('a session can be shared with Claude, then keeps running when shown there', async () => {
+  const key = `claude:${FREE}`;
+  assert.equal((await act(FREE, 'share')).code, 200);
+  await until(() => session(key).terminal?.shared === true && session(key).reach === 'direct');
+  assert.ok(
+    world
+      .launches()
+      .at(-1)
+      ?.some((argument) => argument.startsWith('--remote-control=')),
+  );
+  assert.equal((await act(FREE, 'open')).code, 200);
+  assert.equal(world.opened(), `claude://resume?session=${FREE}`);
+  assert.ok(session(key).terminal);
 });
 
 test('stopping an agent keeps its conversation', async () => {
@@ -146,10 +160,10 @@ test('never starts Claude on a billed key', async () => {
 
 test('a hidden window comes back when something new happens', async () => {
   const url = `/api/sessions/claude:${FREE}`;
-  await request('PATCH', url, { hidden: true });
-  await until(() => session(`claude:${FREE}`).hidden);
+  await request('PATCH', url, { settled: true });
+  await until(() => session(`claude:${FREE}`).settled);
   world.transcript('app', FREE, [answered(120, [text('News')])]);
-  await until(() => !session(`claude:${FREE}`).hidden);
+  await until(() => !session(`claude:${FREE}`).settled);
   assert.equal(session(`claude:${FREE}`).headline, 'News');
 });
 

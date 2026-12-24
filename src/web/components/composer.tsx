@@ -28,6 +28,14 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
   const send = async () => {
     if (text.trim() && !busy && (await perform(() => api.send(session.key, text)))) setText('');
   };
+  /** Claude Desktop accepts no message from outside: it is copied, to be pasted there. */
+  const sendElsewhere = async () => {
+    const opened = await perform(async () => {
+      await navigator.clipboard.writeText(text);
+      return api.act(session.key, 'open');
+    });
+    if (opened) setText('');
+  };
   // Tab writes the first ready message, then the next one. After the last, it moves on as usual.
   const nextReply = text === '' ? replies[0] : replies[replies.indexOf(text) + 1 || replies.length];
   const takeReply = () => {
@@ -36,7 +44,8 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
     box.current?.focus();
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Tab' && !event.shiftKey && nextReply) {
+    const accepts = event.key === 'Tab' ? !event.shiftKey : event.key === 'ArrowRight' && text === '';
+    if (accepts && nextReply) {
       event.preventDefault();
       takeReply();
       return;
@@ -71,7 +80,7 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
         rows={1}
         value={text}
         placeholder={placeholder}
-        title={reach === 'copy' ? 'La suite s’ouvre dans une copie, ici' : undefined}
+        title={reach === 'copy' ? 'La suite se passe ici, dans une copie' : undefined}
         aria-label={`Message pour ${session.title}`}
         disabled={busy || listening}
         autoFocus={autoFocus}
@@ -104,6 +113,16 @@ export function Composer({ session, attempt, onExpand, autoFocus }: Props) {
           onClick={() => void perform(() => api.act(session.key, 'dictate'))}
         >
           <Mic size={15} />
+        </button>
+      )}
+      {text && reach === 'copy' && session.canOpen && (
+        <button
+          className="icon"
+          title="Copier le message et ouvrir cette session dans Claude, pour l’y coller"
+          disabled={busy}
+          onClick={() => void sendElsewhere()}
+        >
+          <ExternalLink size={14} />
         </button>
       )}
       {text && (

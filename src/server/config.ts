@@ -9,6 +9,8 @@ const schema = z.object({
   /** Opens the cockpit; anyone holding it can type in the agents' terminals. */
   token: z.string().min(32),
   notifications: z.boolean().default(false),
+  /** Lets Claude's applications write in the sessions started here, through Remote Control. */
+  sharing: z.boolean().default(false),
   /** Dictation language; the system language when absent. */
   language: z.string().optional(),
   /** Agents to add to the built-in list: any command-line program. */

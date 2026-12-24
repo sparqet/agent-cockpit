@@ -18,12 +18,14 @@ export const api = {
   messages: (key: string, before?: number) =>
     call<ChatPage>('GET', `${session(key)}/messages${before ? `?before=${before}` : ''}`),
   send: (key: string, text: string): Target => call('POST', `${session(key)}/send`, { text }),
-  act: (key: string, action: 'dictate' | 'resume' | 'interrupt' | 'stop' | 'open'): Target =>
+  act: (key: string, action: 'dictate' | 'resume' | 'interrupt' | 'stop' | 'open' | 'share'): Target =>
     call('POST', `${session(key)}/${action}`, {}),
-  mark: (key: string, marks: { pinned?: boolean; hidden?: boolean }) => call('PATCH', session(key), marks),
+  mark: (key: string, marks: { pinned?: boolean; settled?: boolean }) => call('PATCH', session(key), marks),
   start: (agent: string, cwd: string, prompt: string): Target =>
     call('POST', '/agents', { agent, cwd, prompt }),
   signIn: (agent: string): Target => call('POST', `/agents/${agent}/sign-in`, {}),
   refreshAgents: () => call('POST', '/agents/refresh', {}),
+  suggestions: (enabled: boolean) => call<undefined>('PUT', '/suggestions', { enabled }),
+  sharing: (enabled: boolean) => call<undefined>('PUT', '/sharing', { enabled }),
   notifications: (enabled: boolean) => call('PUT', '/notifications', { enabled }),
 };

@@ -4,8 +4,7 @@ import { clip, oneLine, redact } from '../../lib/redact.ts';
 import { asArray, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
 import type { Store } from '../../store.ts';
 import { HistoryIndex } from '../history-index.ts';
-import { agentSaid, hasUnfinished, newMission, touch, type History } from '../history.ts';
-import { suggestReplies } from '../replies.ts';
+import { agentSaid, newMission, touch, type History } from '../history.ts';
 import { sessionKey, type Observed, type Sink, type Source } from '../source.ts';
 
 const AGENT = 'codex';
@@ -130,12 +129,8 @@ export function observeCodex(history: History, now = Date.now()): Observed | und
     branch: history.branch,
     model: history.model,
     status,
-    headline: history.error ?? (working ? undefined : history.question) ?? history.said,
-    replies: suggestReplies({
-      status,
-      question: history.question,
-      unfinished: cut || hasUnfinished(history.tasks),
-    }),
+    headline: history.error ?? history.said,
+    ask: working ? undefined : history.question,
     live: working,
     startedAt: history.startedAt,
     lastAt: history.lastAt,

@@ -13,7 +13,7 @@ export function Terminal({ id }: { id: string }) {
       fontSize: 13,
       lineHeight: 1.25,
       scrollback: 4000,
-      theme: { background: '#0e0f12', foreground: '#e4e5e9', cursor: '#e4e5e9' },
+      theme: { background: '#181818', foreground: '#f1f1f1', cursor: '#f1f1f1' },
     });
     const fit = new FitAddon();
     screen.loadAddon(fit);

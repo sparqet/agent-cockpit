@@ -46,3 +46,9 @@ export function headline(markdown: string): string {
   const sentence = /^.{25,}?[.!?…](?=\s|$)/.exec(text)?.[0] ?? text;
   return clip(sentence, 200);
 }
+
+/** Question a message ends with, if any. */
+export function closingQuestion(markdown: string): string | undefined {
+  const question = /[^.!?\n]*\?$/.exec(plain(markdown).trim())?.[0];
+  return question ? oneLine(question.replace(/^\s*•\s+/, ''), 240) : undefined;
+}

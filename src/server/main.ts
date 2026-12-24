@@ -34,7 +34,7 @@ export async function startCockpit(): Promise<Cockpit> {
     if (config.value.notifications) notify(session);
   });
   const version = codeVersion();
-  hub.setMeta({ version, notifications: config.value.notifications });
+  hub.setMeta({ version, notifications: config.value.notifications, sharing: config.value.sharing });
 
   const claude = new ClaudeSource(paths, store, {
     usage: (usage) => hub.setMeta({ usage }),
@@ -69,6 +69,7 @@ export async function startCockpit(): Promise<Cockpit> {
   await app.listen({ host: '127.0.0.1', port: config.value.port });
 
   void actions.refreshAgents();
+  void actions.readSuggestionSetting();
   for (const source of sources) {
     source.start(hub).catch((error: unknown) => console.error(`[cockpit] ${source.agent}:`, error));
   }

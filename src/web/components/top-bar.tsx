@@ -1,9 +1,10 @@
-import { Bell, BellOff, Moon, Plus, Search, Sun } from 'lucide-react';
+import { Plus, Search, Settings } from 'lucide-react';
 import type { RefObject } from 'react';
 import type { PlanUsage } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { Checklist, toggled } from './checklist.tsx';
+import { Menu } from './menu.tsx';
 
 interface Props {
   agents: { id: string; name: string; count: number }[];
@@ -18,6 +19,9 @@ interface Props {
   searchBox: RefObject<HTMLInputElement | null>;
   usage?: PlanUsage;
   notifications: boolean;
+  sharing: boolean;
+  suggestions: boolean;
+  onSuggestions: () => void;
   dark: boolean;
   onTheme: () => void;
   onNew: () => void;
@@ -44,6 +48,7 @@ export function TopBar(props: Props) {
         {props.agents.map(({ id, name, count }) => (
           <button
             key={id}
+            className="field"
             aria-pressed={props.chosenAgents.includes(id)}
             onClick={() => props.onAgents(toggled(props.chosenAgents, id))}
           >
@@ -58,7 +63,7 @@ export function TopBar(props: Props) {
         checked={props.chosenProjects.filter((name) => props.projects.includes(name))}
         onChange={props.onProjects}
       />
-      <label className="search">
+      <label className="search field">
         <Search size={14} />
         <input
           ref={props.searchBox}
@@ -71,16 +76,28 @@ export function TopBar(props: Props) {
       <span className="spacer" />
       <Meter label="5 h" value={usage?.fiveHour} />
       <Meter label="7 j" value={usage?.sevenDay} />
-      <button
-        className="icon"
-        title={notifications ? 'Couper les notifications' : 'Me prévenir quand un agent m’attend'}
-        onClick={() => void api.notifications(!notifications)}
-      >
-        {notifications ? <Bell size={16} /> : <BellOff size={16} />}
-      </button>
-      <button className="icon" title={dark ? 'Thème clair' : 'Thème sombre'} onClick={props.onTheme}>
-        {dark ? <Sun size={16} /> : <Moon size={16} />}
-      </button>
+      <Menu className="icon" title="Réglages" label={<Settings size={16} />}>
+        <label>
+          <input type="checkbox" checked={dark} onChange={props.onTheme} />
+          Thème sombre
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={notifications}
+            onChange={() => void api.notifications(!notifications)}
+          />
+          Me prévenir quand un agent m’attend
+        </label>
+        <label title="Utilise Remote Control, qui garde ces conversations sur les serveurs d’Anthropic">
+          <input type="checkbox" checked={props.sharing} onChange={() => void api.sharing(!props.sharing)} />
+          Écrire aussi depuis Claude dans mes sessions d’ici
+        </label>
+        <label title="Ajoute un hook à tes réglages Claude Code, ou l’enlève">
+          <input type="checkbox" checked={props.suggestions} onChange={props.onSuggestions} />
+          Réponses proposées par Claude Desktop
+        </label>
+      </Menu>
       <button className="primary" title="Nouvel agent (N)" onClick={props.onNew}>
         <Plus size={15} /> Nouvel agent
       </button>
