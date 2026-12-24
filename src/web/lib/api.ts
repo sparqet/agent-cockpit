@@ -1,0 +1,29 @@
+import type { ChatPage } from '../../shared/types.ts';
+
+async function call<Result>(method: string, path: string, body?: unknown): Promise<Result> {
+  const response = await fetch(`/api${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const result = (await response.json().catch(() => ({}))) as Result & { error?: string };
+  if (!response.ok) throw new Error(result.error ?? `Erreur ${response.status}`);
+  return result;
+}
+
+const session = (key: string) => `/sessions/${encodeURIComponent(key)}`;
+type Target = Promise<{ key: string }>;
+
+export const api = {
+  messages: (key: string, before?: number) =>
+    call<ChatPage>('GET', `${session(key)}/messages${before ? `?before=${before}` : ''}`),
+  send: (key: string, text: string): Target => call('POST', `${session(key)}/send`, { text }),
+  act: (key: string, action: 'dictate' | 'resume' | 'interrupt' | 'stop' | 'open'): Target =>
+    call('POST', `${session(key)}/${action}`, {}),
+  mark: (key: string, marks: { pinned?: boolean; hidden?: boolean }) => call('PATCH', session(key), marks),
+  start: (agent: string, cwd: string, prompt: string): Target =>
+    call('POST', '/agents', { agent, cwd, prompt }),
+  signIn: (agent: string): Target => call('POST', `/agents/${agent}/sign-in`, {}),
+  refreshAgents: () => call('POST', '/agents/refresh', {}),
+  notifications: (enabled: boolean) => call('PUT', '/notifications', { enabled }),
+};
