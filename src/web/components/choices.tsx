@@ -28,7 +28,7 @@ export function Choices({ session, attempt }: Props) {
     setBusy(false);
   };
   return (
-    <div className="choices">
+    <div className="answers">
       {session.choices.map(({ label, message }) => (
         <button
           key={label}

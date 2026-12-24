@@ -21,6 +21,14 @@ const DICTATE = ' ';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function featureName(text: string): string {
+  const name = oneLine(text, 40);
+  if (!name) throw new Refusal('Donne un nom à cette feature.');
+  return name;
+}
+
+const isSameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;
+
 /** Everything the user can ask for from the interface. */
 export class Actions {
   readonly #config: ConfigFile;
@@ -185,6 +193,45 @@ export class Actions {
     if (!terminal || terminal.shared) return;
     await this.#release(session, terminal);
     await this.#continue(session);
+  }
+
+  /** Puts a session under a feature, made if needed, or takes it out of its own. */
+  setFeature(key: string, name: string | null): void {
+    this.#session(key);
+    const feature = name === null ? undefined : this.#featureNamed(name);
+    this.#hub.setFeature(key, feature);
+    this.#keepUsedFeatures();
+  }
+
+  /** Renames a feature. Given the name of another, it joins it. */
+  renameFeature(from: string, to: string): void {
+    const { features } = this.#config.value;
+    const name = featureName(to);
+    const other = features.find((known) => known.name !== from && isSameName(known.name, name));
+    if (!other) {
+      const renamed = features.map((known) => (known.name === from ? { ...known, name } : known));
+      this.#config.update({ features: renamed });
+    }
+    this.#hub.renameFeature(from, other?.name ?? name);
+    this.#keepUsedFeatures();
+  }
+
+  #featureNamed(text: string): string {
+    const { features } = this.#config.value;
+    const name = featureName(text);
+    const known = features.find((feature) => isSameName(feature.name, name));
+    if (known) return known.name;
+    // The first free colour, so that two features are told apart as long as possible.
+    let color = 0;
+    while (features.some((feature) => feature.color === color)) color += 1;
+    this.#config.update({ features: [...features, { name, color }] });
+    return name;
+  }
+
+  #keepUsedFeatures(): void {
+    const used = this.#hub.usedFeatures();
+    this.#config.update({ features: this.#config.value.features.filter(({ name }) => used.has(name)) });
+    this.#hub.setMeta({ features: this.#config.value.features });
   }
 
   setNotifications(enabled: boolean): void {

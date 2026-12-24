@@ -2,6 +2,9 @@ import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '../shared/types.ts';
 import { toggled } from './components/checklist.tsx';
+import { DropBar } from './components/drop-bar.tsx';
+import { FeatureBox } from './components/feature-box.tsx';
+import { FeaturePicker } from './components/feature-picker.tsx';
 import { Focus } from './components/focus.tsx';
 import { NewAgent } from './components/new-agent.tsx';
 import { Tile } from './components/tile.tsx';
@@ -9,7 +12,7 @@ import { TopBar } from './components/top-bar.tsx';
 import { api } from './lib/api.ts';
 import { useCockpit } from './lib/cockpit.ts';
 import { useLasting, useNow, useStored } from './lib/hooks.ts';
-import { ago, inSections, isCurrent, matches, toCards } from './lib/wall.ts';
+import { ago, inFeatures, inSections, isCurrent, matches, toCards, type Card } from './lib/wall.ts';
 
 const ERROR_SHOWN = 7000;
 const OFFLINE_AFTER = 2000;
@@ -42,6 +45,8 @@ export function App() {
   const [all, setAll] = useState(false);
   const [focused, setFocused] = useState<string>();
   const [creating, setCreating] = useState(false);
+  const [filing, setFiling] = useState<Session>();
+  const [dragged, setDragged] = useState<Session>();
   const [error, setError] = useState<string>();
   const [fresh, setFresh] = useState<string>();
   const searchBox = useRef<HTMLInputElement>(null);
@@ -64,7 +69,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (isTyping(event.target) || event.metaKey || event.ctrlKey || focused || creating) return;
+      if (isTyping(event.target) || event.metaKey || event.ctrlKey || focused || creating || filing) return;
       if (event.key === 'n') setCreating(true);
       else if (event.key === '/') searchBox.current?.focus();
       else return;
@@ -72,7 +77,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [focused, creating]);
+  }, [focused, creating, filing]);
 
   /** Runs an action, follows it to the window where it takes place, and shows why it failed. */
   const attempt = useCallback(async (action: () => Promise<{ key: string } | undefined>) => {
@@ -88,6 +93,7 @@ export function App() {
     }
   }, []);
   const close = useCallback(() => setFocused(undefined), []);
+  const stopFiling = useCallback(() => setFiling(undefined), []);
   const stopCreating = useCallback(() => setCreating(false), []);
 
   const known = state?.agents;
@@ -105,6 +111,24 @@ export function App() {
       isChosen(session.agent, agents, [...agentCounts.keys()]) &&
       isChosen(session.project, projects, projectNames) &&
       (search === '' || matches(session, search)),
+  );
+  const { groups, others } = inFeatures(toCards(shown), state?.features ?? []);
+  const file = (key: string, feature: string | null) => {
+    setFiling(undefined);
+    void attempt(() => api.setFeature(key, feature));
+  };
+  const tile = (card: Card) => (
+    <Tile
+      key={card.session.key}
+      card={card}
+      nameOf={nameOf}
+      when={ago(card.session.lastAt, now)}
+      fresh={card.session.key === fresh}
+      attempt={attempt}
+      onExpand={setFocused}
+      onFile={setFiling}
+      onDrag={setDragged}
+    />
   );
   const passOnSuggestions = (enabled: boolean) => attempt(() => api.suggestions(enabled));
   const focusedSession = sessions.find((session) => session.key === focused);
@@ -177,7 +201,24 @@ export function App() {
           Première lecture de tes conversations : {state.reading.done} sur {state.reading.total}
         </div>
       )}
-      {inSections(toCards(shown)).map(({ name, title, cards }) => (
+      {groups.length > 0 && (
+        <div className="features">
+          {groups.map(({ feature, cards }) => (
+            <FeatureBox
+              key={feature.name}
+              feature={feature}
+              cards={cards}
+              folded={folded.includes(`feature:${feature.name}`)}
+              onFold={() => setFolded(toggled(folded, `feature:${feature.name}`))}
+              onRename={(name) => void attempt(() => api.renameFeature(feature.name, name))}
+              onDrop={(key) => file(key, feature.name)}
+            >
+              {cards.map(tile)}
+            </FeatureBox>
+          ))}
+        </div>
+      )}
+      {inSections(others).map(({ name, title, cards }) => (
         <section key={name} className={`section is-${name}`}>
           <button
             className="section-title"
@@ -187,21 +228,7 @@ export function App() {
             <ChevronDown size={13} />
             {title} <b>{cards.length}</b>
           </button>
-          {!folded.includes(name) && (
-            <div className="wall">
-              {cards.map((card) => (
-                <Tile
-                  key={card.session.key}
-                  card={card}
-                  nameOf={nameOf}
-                  when={ago(card.session.lastAt, now)}
-                  fresh={card.session.key === fresh}
-                  attempt={attempt}
-                  onExpand={setFocused}
-                />
-              ))}
-            </div>
-          )}
+          {!folded.includes(name) && <div className="wall">{cards.map(tile)}</div>}
         </section>
       ))}
       {state && shown.length === 0 && <p className="empty">Aucune fenêtre ici.</p>}
@@ -219,6 +246,17 @@ export function App() {
           onOpen={setFocused}
           attempt={attempt}
           onClose={close}
+        />
+      )}
+      {dragged && (
+        <DropBar session={dragged} onNew={() => setFiling(dragged)} onOut={() => file(dragged.key, null)} />
+      )}
+      {filing && (
+        <FeaturePicker
+          session={filing}
+          features={state?.features ?? []}
+          onChoose={(name) => file(filing.key, name)}
+          onClose={stopFiling}
         />
       )}
       {creating && state && (

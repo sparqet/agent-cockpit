@@ -193,6 +193,31 @@ test('a hidden window comes back when something new happens', async () => {
   assert.equal(session(`claude:${FREE}`).headline, 'News');
 });
 
+test('features are made, joined, renamed and gone with their last session', async () => {
+  const names = () => hub.meta.features.map(({ name, color }) => `${name} ${color}`);
+  const put = async (id: string, name: string | null) => {
+    const url = `/api/sessions/claude:${id}/feature`;
+    return (
+      await app.inject({ method: 'PUT', url, payload: { name }, headers: { host: 'localhost:4400', cookie } })
+    ).statusCode;
+  };
+  assert.equal(await put(FREE, ' Wallet '), 200);
+  assert.equal(await put(HELD, 'wallet'), 200);
+  assert.equal(await put(DESKTOP, 'KYC'), 200);
+  assert.equal(await put(FREE, '  '), 409);
+  assert.deepEqual(names(), ['Wallet 0', 'KYC 1']);
+  await until(() => session(`claude:${HELD}`).feature === 'Wallet');
+  const headers = { host: 'localhost:4400', cookie };
+  const payload = { from: 'Wallet', to: 'Wallets' };
+  await app.inject({ method: 'PUT', url: '/api/features', payload, headers });
+  assert.deepEqual(names(), ['Wallets 0', 'KYC 1']);
+  assert.equal(store.marks().get(`claude:${FREE}`)?.feature, 'Wallets');
+  await put(FREE, null);
+  await put(HELD, 'KYC');
+  assert.deepEqual(names(), ['KYC 1']);
+  await until(() => session(`claude:${FREE}`).feature === undefined);
+});
+
 test('makes room for a new version, but never cuts an agent at work', async () => {
   assert.deepEqual((await request('GET', '/api/version')).json(), { version: 'v1' });
   world.keepBusy();

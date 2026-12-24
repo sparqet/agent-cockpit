@@ -21,6 +21,9 @@ export const api = {
   act: (key: string, action: 'dictate' | 'resume' | 'interrupt' | 'stop' | 'open' | 'share'): Target =>
     call('POST', `${session(key)}/${action}`, {}),
   mark: (key: string, marks: { pinned?: boolean; settled?: boolean }) => call('PATCH', session(key), marks),
+  setFeature: (key: string, name: string | null) =>
+    call<undefined>('PUT', `${session(key)}/feature`, { name }),
+  renameFeature: (from: string, to: string) => call<undefined>('PUT', '/features', { from, to }),
   start: (agent: string, cwd: string, prompt: string): Target =>
     call('POST', '/agents', { agent, cwd, prompt }),
   signIn: (agent: string): Target => call('POST', `/agents/${agent}/sign-in`, {}),

@@ -1,4 +1,4 @@
-import { Check, Hand, Maximize2, Pin, Undo2 } from 'lucide-react';
+import { Check, FolderPlus, Hand, Maximize2, Pin, Undo2 } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -22,6 +22,10 @@ interface Props {
   fresh: boolean;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
   onExpand: (key: string) => void;
+  /** Asks which feature this session belongs to. */
+  onFile: (session: Session) => void;
+  /** Tells that this window is being dragged, then that it no longer is. */
+  onDrag: (session?: Session) => void;
 }
 
 /** Where things stand, readable at a glance: what was asked, how it goes, what is expected. */
@@ -55,7 +59,7 @@ function Gist({ session }: { session: Session }) {
 }
 
 /** One small window: who works, on what, how far it got, and a way to answer. */
-function TileView({ card, nameOf, when, fresh, attempt, onExpand }: Props) {
+function TileView({ card, nameOf, when, fresh, attempt, onExpand, onFile, onDrag }: Props) {
   const { session, threads, status } = card;
   const pr = session.pullRequests.at(-1);
   const expand = () => onExpand(session.key);
@@ -65,10 +69,22 @@ function TileView({ card, nameOf, when, fresh, attempt, onExpand }: Props) {
   }, [fresh]);
   return (
     <article ref={box} className={`tile is-${status} ${fresh ? 'is-fresh' : ''}`}>
-      <header>
+      <header
+        draggable
+        onDragStart={(event) => {
+          event.dataTransfer.setData('text/plain', session.key);
+          event.dataTransfer.effectAllowed = 'move';
+          if (box.current) event.dataTransfer.setDragImage(box.current, 20, 16);
+          onDrag(session);
+        }}
+        onDragEnd={() => onDrag(undefined)}
+      >
         <AgentLogo id={session.agent} name={nameOf(session.agent)} />
         <h2 title={session.title}>{session.title}</h2>
         <div className="tile-tools">
+          <button className="icon" title="Ranger dans une feature" onClick={() => onFile(session)}>
+            <FolderPlus size={13} />
+          </button>
           <button
             className={`icon ${session.pinned ? 'on' : ''}`}
             title={session.pinned ? 'Détacher' : 'Épingler'}

@@ -602,9 +602,136 @@ kbd {
   border: 0;
 }
 
+/* Features: a frame, a large name and a colour of their own */
+
+.features {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px 6px;
+}
+
+.feature {
+  /* As wide as its windows, so that small features share a row. */
+  flex: var(--windows) 1 calc(var(--windows) * 280px + 14px);
+  max-width: calc(var(--windows) * 460px);
+  min-width: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid color-mix(in srgb, var(--feature) 45%, var(--line));
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--feature) 9%, var(--bg));
+}
+
+.feature .wall {
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+}
+
+@media (width <= 760px) {
+  .feature {
+    max-width: none;
+  }
+}
+
+.feature.is-over {
+  outline: 2px solid var(--feature);
+}
+
+.feature > header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+
+.feature:has(> header:last-child) > header {
+  margin-bottom: 0;
+}
+
+.feature > header .icon svg {
+  transition: transform 0.12s;
+}
+
+.feature > header [aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+
+.feature > header h2 {
+  flex: 1;
+  min-width: 0;
+}
+
+.feature > header h2 button,
+.feature > header input {
+  max-width: 100%;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--feature) 72%, var(--text));
+  font-size: 18px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feature > header input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-bottom: 2px solid var(--feature);
+  outline: 0;
+  background: none;
+}
+
+.feature > header h2 svg {
+  opacity: 0;
+}
+
+.feature > header h2 button:hover svg,
+.feature > header h2 button:focus-visible svg {
+  opacity: 0.8;
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--state);
+  font-weight: 600;
+}
+
+.tile header {
+  cursor: grab;
+}
+
+.drop-bar {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  z-index: 9;
+  display: flex;
+  gap: 10px;
+  translate: -50% 0;
+}
+
+.drop-bar div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 24px;
+  border: 2px dashed var(--faint);
+  border-radius: 14px;
+  background: var(--raised);
+  font-weight: 600;
+}
+
+.drop-bar .is-over {
+  border-color: var(--accent);
+  border-style: solid;
+}
+
 /* Answers prepared by the agent */
 
-.choices {
+.answers {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -612,31 +739,31 @@ kbd {
   padding: 0 12px 9px;
 }
 
-.choices .soft {
+.answers .soft {
   max-width: 100%;
   height: 26px;
   padding: 0 10px;
   font-size: 12px;
 }
 
-.choices .soft span {
+.answers .soft span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.choices .soft:first-child {
+.answers .soft:first-child {
   border-color: var(--attention);
 }
 
-.choices .soft:disabled {
+.answers .soft:disabled {
   opacity: 0.5;
 }
 
-.focus .choices {
+.focus .answers {
   padding: 0 0 10px;
 }
 
-.focus .choices .soft {
+.focus .answers .soft {
   height: 32px;
   font-size: 13px;
 }
@@ -1077,6 +1204,12 @@ kbd {
 
 .choices .missing {
   color: var(--faint);
+}
+
+.dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .dialog label {

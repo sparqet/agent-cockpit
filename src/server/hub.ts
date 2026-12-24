@@ -22,7 +22,14 @@ export class Hub implements Sink {
   readonly #onNeed: (session: Session) => void;
   readonly #schedule = coalesce<'flush'>(120, () => this.#flush());
   readonly #dirty = new Set<string>();
-  #meta: Meta = { version: '', agents: [], notifications: false, suggestions: false, sharing: false };
+  #meta: Meta = {
+    version: '',
+    agents: [],
+    notifications: false,
+    suggestions: false,
+    sharing: false,
+    features: [],
+  };
 
   constructor(store: Store, onNeed: (session: Session) => void) {
     this.#store = store;
@@ -88,9 +95,29 @@ export class Hub implements Sink {
   mark(key: string, patch: { pinned?: boolean; settled?: boolean }): void {
     const current = this.#marks.get(key) ?? { pinned: false };
     const marks: Marks = {
+      ...current,
       pinned: patch.pinned ?? current.pinned,
       settledAt: patch.settled === undefined ? current.settledAt : patch.settled ? Date.now() : undefined,
     };
+    this.#save(key, marks);
+  }
+
+  /** Features that hold at least one session. */
+  usedFeatures(): Set<string> {
+    return new Set([...this.#marks.values()].flatMap(({ feature }) => feature ?? []));
+  }
+
+  /** Puts a session under a feature, or takes it out. */
+  setFeature(key: string, feature?: string): void {
+    this.#save(key, { ...(this.#marks.get(key) ?? { pinned: false }), feature });
+  }
+
+  renameFeature(from: string, to: string): void {
+    for (const [key, marks] of this.#marks)
+      if (marks.feature === from) this.#save(key, { ...marks, feature: to });
+  }
+
+  #save(key: string, marks: Marks): void {
     this.#marks.set(key, marks);
     this.#store.saveMarks(key, marks);
     this.#touch(key);
@@ -194,6 +221,7 @@ function buildSession(
     canInterrupt: observed?.canInterrupt ?? false,
     canDictate: false,
     pinned: marks.pinned,
+    feature: marks.feature,
     settled: false,
   };
   if (terminal) {

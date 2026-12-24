@@ -9,7 +9,7 @@ const SCHEMA = `
     path TEXT PRIMARY KEY, agent TEXT NOT NULL, offset INTEGER NOT NULL, state TEXT NOT NULL
   ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS marks (
-    key TEXT PRIMARY KEY, pinned INTEGER NOT NULL, hidden_at INTEGER
+    key TEXT PRIMARY KEY, pinned INTEGER NOT NULL, hidden_at INTEGER, feature TEXT
   ) WITHOUT ROWID;
 `;
 
@@ -21,6 +21,8 @@ export interface Marks {
   pinned: boolean;
   /** When the user declared the session finished; anything that happens later reopens it. */
   settledAt?: number;
+  /** Feature the user put it under. */
+  feature?: string;
 }
 
 /** What the cockpit remembers between two runs. The agents' own files are never written. */
@@ -30,6 +32,11 @@ export class Store {
   constructor(dataDir: string) {
     this.#db = new DatabaseSync(dataDir === ':memory:' ? dataDir : join(dataDir, 'cockpit.db'));
     this.#db.exec(SCHEMA);
+    // Added after the first version: a table made before lacks it.
+    const columns = this.#db.prepare('PRAGMA table_info(marks)').all();
+    if (!columns.some(({ name }) => name === 'feature')) {
+      this.#db.exec('ALTER TABLE marks ADD COLUMN feature TEXT');
+    }
     const version = this.#db.prepare('PRAGMA user_version').get()?.user_version;
     if (version !== HISTORY_VERSION) {
       this.#db.exec(`DELETE FROM history; PRAGMA user_version = ${HISTORY_VERSION}`);
@@ -62,18 +69,22 @@ export class Store {
   }
 
   marks(): Map<string, Marks> {
-    const rows = this.#db.prepare('SELECT key, pinned, hidden_at FROM marks').all();
+    const rows = this.#db.prepare('SELECT key, pinned, hidden_at, feature FROM marks').all();
     return new Map(
       rows.map((row) => [
         String(row.key),
-        { pinned: row.pinned === 1, settledAt: row.hidden_at === null ? undefined : Number(row.hidden_at) },
+        {
+          pinned: row.pinned === 1,
+          settledAt: row.hidden_at === null ? undefined : Number(row.hidden_at),
+          feature: row.feature === null ? undefined : String(row.feature),
+        },
       ]),
     );
   }
 
   saveMarks(key: string, marks: Marks): void {
     this.#db
-      .prepare('INSERT OR REPLACE INTO marks (key, pinned, hidden_at) VALUES (?, ?, ?)')
-      .run(key, Number(marks.pinned), marks.settledAt ?? null);
+      .prepare('INSERT OR REPLACE INTO marks (key, pinned, hidden_at, feature) VALUES (?, ?, ?, ?)')
+      .run(key, Number(marks.pinned), marks.settledAt ?? null, marks.feature ?? null);
   }
 }

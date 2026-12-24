@@ -1,4 +1,4 @@
-import type { Session, Status } from '../../shared/types.ts';
+import type { Feature, Session, Status } from '../../shared/types.ts';
 
 const HOUR = 60 * 60_000;
 const RECENT = 24 * HOUR;
@@ -24,6 +24,7 @@ export function sameCard(a: Card, b: Card): boolean {
 /** Whether a session deserves a window without being asked for. */
 export function isCurrent(session: Session, now: number): boolean {
   if (session.pinned || session.live || session.terminal) return true;
+  if (session.feature && !session.settled) return true;
   const age = now - session.lastAt;
   return age < (RANK[session.status] === 0 ? PENDING : RECENT);
 }
@@ -34,7 +35,8 @@ export function toCards(sessions: Session[]): Card[] {
   const leaders = new Map<string, { leader: Session; at: number }>();
   for (const leader of sessions.toSorted((a, b) => a.lastAt - b.lastAt)) {
     for (const { key, at } of leader.leads) {
-      const isFree = shown.get(key)?.pinned === false;
+      const thread = shown.get(key);
+      const isFree = thread?.pinned === false && !thread.feature;
       if (isFree && at >= (leaders.get(key)?.at ?? 0)) leaders.set(key, { leader, at });
     }
   }
@@ -80,8 +82,26 @@ export function inSections(cards: Card[]) {
   });
 }
 
+/** Splits the wall: the features the user made, and the windows that are in none. */
+export function inFeatures(cards: Card[], features: Feature[]) {
+  const names = new Set(features.map(({ name }) => name));
+  const featureOf = ({ session }: Card) =>
+    session.feature && !session.settled && names.has(session.feature) ? session.feature : undefined;
+  const groups = Map.groupBy(cards, featureOf);
+  return {
+    groups: features.flatMap((feature) => {
+      // By age: a window keeps its place whatever happens in it.
+      const group = groups
+        .get(feature.name)
+        ?.toSorted((a, b) => (a.session.startedAt ?? 0) - (b.session.startedAt ?? 0));
+      return group ? [{ feature, cards: group }] : [];
+    }),
+    others: groups.get(undefined) ?? [],
+  };
+}
+
 export function matches(session: Session, search: string): boolean {
-  const text = `${session.title} ${session.mission ?? ''} ${session.project} ${session.agent}`;
+  const text = `${session.title} ${session.mission ?? ''} ${session.project} ${session.agent} ${session.feature ?? ''}`;
   return normalize(text).includes(normalize(search));
 }
 

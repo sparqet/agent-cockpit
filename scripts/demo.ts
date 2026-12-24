@@ -2,8 +2,9 @@
  * Runs the cockpit on an invented workspace, to try the interface or take screenshots.
  * Nothing real is read: the home folder is temporary and `claude` is the stand-in of the tests.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Store } from '../src/server/store.ts';
 import { answered, fakeWorld, said, text, tool } from '../tests/helpers/world.ts';
 
 const world = fakeWorld();
@@ -11,14 +12,24 @@ process.env.HOME = world.folder('home');
 process.env.AGENT_COCKPIT_HOME = world.paths.data;
 process.env.CLAUDE_CONFIG_DIR = world.paths.claude;
 process.env.CODEX_HOME = world.paths.codex;
+symlinkSync(world.paths.claudeDesktop, join(world.folder('home/Library/Application Support'), 'Claude'));
 writeFileSync(
   join(world.paths.data, 'config.json'),
-  JSON.stringify({ port: 4402, capy: null, token: 'demo'.repeat(8) }),
+  JSON.stringify({
+    port: 4402,
+    capy: null,
+    token: 'demo'.repeat(8),
+    features: [
+      { name: 'Checkout', color: 0 },
+      { name: 'New look', color: 1 },
+    ],
+  }),
 );
 
 interface Demo {
   title: string;
   project: string;
+  feature?: string;
   status?: 'busy' | 'waiting' | 'idle';
   steps?: [done: number, names: string[]];
   helper?: string;
@@ -31,6 +42,7 @@ interface Demo {
 const DEMOS: Demo[] = [
   {
     title: 'Refund flow for partial orders',
+    feature: 'Checkout',
     project: 'shop-api',
     status: 'waiting',
     steps: [
@@ -45,6 +57,7 @@ const DEMOS: Demo[] = [
   },
   {
     title: 'Faster product search',
+    feature: 'Checkout',
     project: 'shop-api',
     status: 'busy',
     steps: [
@@ -61,6 +74,7 @@ const DEMOS: Demo[] = [
   },
   {
     title: 'Dark mode for the dashboard',
+    feature: 'New look',
     project: 'web-app',
     status: 'busy',
     steps: [
@@ -112,16 +126,19 @@ const wrapUp = ({ recap, ask, answers = [] }: NonNullable<Demo['end']>) => ({
   actions: answers.map((label) => ({ label })),
 });
 
+const store = new Store(world.paths.data);
 const running: object[] = [];
 DEMOS.forEach((demo, index) => {
   const id = `${index}`.padStart(8, '0') + '-0000-4000-8000-000000000000';
   const cwd = world.folder(`home/${demo.project}`);
+  if (demo.feature) store.saveMarks(`claude:${id}`, { pinned: false, feature: demo.feature });
   mkdirSync(join(cwd, '.git'), { recursive: true });
   const [done, names] = demo.steps ?? [0, []];
   const items = names.map((content, step) => ({
     content,
     status: step < done ? 'completed' : step === done ? 'in_progress' : 'pending',
   }));
+  world.inDesktop(id, `local_${id}`, demo.title);
   let minute = 40 + index;
   world.transcript(demo.project, id, [
     { type: 'custom-title', customTitle: demo.title, sessionId: id },
@@ -160,6 +177,7 @@ running.forEach((session, index) =>
   writeFileSync(join(world.folder('fake/running'), `demo-${index}.json`), JSON.stringify(session)),
 );
 
+store.close();
 const { startCockpit } = await import('../src/server/main.ts');
 const { url } = await startCockpit();
 console.log(`Demo: ${url}`);

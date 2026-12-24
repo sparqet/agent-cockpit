@@ -17,6 +17,8 @@ const MAX_MESSAGE = 200_000;
 const Key = z.object({ key: z.string() });
 const Message = z.object({ text: z.string().max(MAX_MESSAGE) });
 const Marks = z.object({ pinned: z.boolean().optional(), settled: z.boolean().optional() });
+const FeatureChoice = z.object({ name: z.string().max(200).nullable() });
+const Renaming = z.object({ from: z.string(), to: z.string().max(200) });
 const Start = z.object({ agent: z.string(), cwd: z.string(), prompt: z.string().max(MAX_MESSAGE) });
 const Enabled = z.object({ enabled: z.boolean() });
 const Page = z.object({ before: z.coerce.number().int().positive().optional() });
@@ -74,6 +76,17 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.patch('/api/sessions/:key', (request) => {
     hub.mark(Key.parse(request.params).key, Marks.parse(request.body));
+    return { ok: true };
+  });
+
+  app.put('/api/sessions/:key/feature', (request) => {
+    actions.setFeature(Key.parse(request.params).key, FeatureChoice.parse(request.body).name);
+    return { ok: true };
+  });
+
+  app.put('/api/features', (request) => {
+    const { from, to } = Renaming.parse(request.body);
+    actions.renameFeature(from, to);
     return { ok: true };
   });
 

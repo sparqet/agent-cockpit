@@ -81,6 +81,8 @@ export interface Session {
   canDictate: boolean;
   terminal?: TerminalInfo;
   pinned: boolean;
+  /** Name of the feature the user put it under. */
+  feature?: string;
   /** Whether the user declared it finished. An agent that stops running does not decide that. */
   settled: boolean;
 }
@@ -106,6 +108,13 @@ export interface Agent {
   note?: string;
 }
 
+/** A group the user made for the sessions that work on the same thing. */
+export interface Feature {
+  name: string;
+  /** Rank of its colour, kept when others come and go. */
+  color: number;
+}
+
 export interface PlanUsage {
   at: number;
   fiveHour?: number;
@@ -123,6 +132,7 @@ export interface CockpitState {
   suggestions: boolean;
   /** Whether the Claude sessions started here can be written in from Claude's applications too. */
   sharing: boolean;
+  features: Feature[];
   reading?: { done: number; total: number };
 }
 

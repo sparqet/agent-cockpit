@@ -11,6 +11,8 @@ const schema = z.object({
   notifications: z.boolean().default(false),
   /** Lets Claude's applications write in the sessions started here, through Remote Control. */
   sharing: z.boolean().default(false),
+  /** Groups of sessions made by the user. */
+  features: z.array(z.object({ name: z.string().min(1), color: z.number().int().min(0) })).default([]),
   /** Dictation language; the system language when absent. */
   language: z.string().optional(),
   /** Agents to add to the built-in list: any command-line program. */

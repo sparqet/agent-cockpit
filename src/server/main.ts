@@ -34,7 +34,12 @@ export async function startCockpit(): Promise<Cockpit> {
     if (config.value.notifications) notify(session);
   });
   const version = codeVersion();
-  hub.setMeta({ version, notifications: config.value.notifications, sharing: config.value.sharing });
+  hub.setMeta({
+    version,
+    notifications: config.value.notifications,
+    sharing: config.value.sharing,
+    features: config.value.features,
+  });
 
   const claude = new ClaudeSource(paths, store, {
     usage: (usage) => hub.setMeta({ usage }),

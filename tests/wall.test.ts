@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Session } from '../src/shared/types.ts';
-import { inSections, toCards } from '../src/web/lib/wall.ts';
+import { inFeatures, inSections, toCards } from '../src/web/lib/wall.ts';
 
 const session = (key: string, patch: Partial<Session> = {}) =>
   ({ key, status: 'done', leads: [], pinned: false, lastAt: 0, ...patch }) as unknown as Session;
@@ -40,4 +40,23 @@ test('groups come in order: what waits, what works, what can go on, and what the
     inSections(toCards(sessions)).map(({ name }) => name),
     ['attention', 'working', 'ready', 'settled'],
   );
+});
+
+test('a feature holds its sessions, each at its place, until they are finished', () => {
+  const sessions = [
+    session('late', { feature: 'Wallet', startedAt: 2 }),
+    session('early', { feature: 'Wallet', startedAt: 1, status: 'attention', lastAt: 9 }),
+    session('over', { feature: 'Wallet', settled: true }),
+    session('alone'),
+  ];
+  const features = [
+    { name: 'Empty', color: 0 },
+    { name: 'Wallet', color: 1 },
+  ];
+  const { groups, others } = inFeatures(toCards(sessions), features);
+  assert.deepEqual(
+    groups.map(({ feature, cards }) => [feature.name, ...cards.map((card) => card.session.key)]),
+    [['Wallet', 'early', 'late']],
+  );
+  assert.deepEqual(others.map((card) => card.session.key).sort(), ['alone', 'over']);
 });

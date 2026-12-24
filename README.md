@@ -5,7 +5,7 @@
 **A wall of small live windows, one per AI coding agent.**<br>
 See each one move forward, talk to it, enlarge it with a click.
 
-![The wall: two agents waiting for an answer, three at work, one ready for more](docs/wall.jpg)
+![The wall: two features with their agents side by side, then one agent waiting for an answer and one ready for more](docs/wall.jpg)
 
 </div>
 
@@ -20,6 +20,9 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
   press **Terminé**.
 - **Your managers first.** When a Claude session gives work to Capy threads, they are listed in its window, and
   the window stays under way until they finish. You talk to Claude.
+- **One frame per feature.** Drag a window by its title into a feature, or onto **Nouvelle feature** to make one.
+  Its sessions stay side by side under a large name. Click the name to change it. A feature goes away with its
+  last session.
 - **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.
 - **Your voice.** The microphone uses Claude Code's own dictation.
 - **Enlarge.** Click a window for the whole conversation, or the agent's real terminal.
