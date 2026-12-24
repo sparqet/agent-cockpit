@@ -81,10 +81,11 @@ your password or your tokens.
 A message always goes into the session itself. The cockpit never makes a copy, because two programs writing the
 same conversation lose messages.
 
-- **Sessions that Claude Desktop knows:** the cockpit opens the session there, pastes your message and presses
-  Enter, as you would. Claude comes to the front for a few seconds, then your page comes back. Enter is pressed
-  only when the window shows that very session and its box holds exactly your message. If you left a draft
-  there, nothing is touched.
+- **Sessions that Claude Desktop knows:** the cockpit writes your message there and presses **Send**, as you
+  would, while you stay on your page. Your keyboard and your clipboard are not used. It sends only when Claude
+  shows that very session and its box holds exactly your message, then shows again the session that was open. If
+  you left a draft there, nothing is touched. Claude comes to the front for a moment only when it was closed, or
+  when the session is not in the list on its left.
 - **Sessions waiting for a permission or an answer there:** press **Ouvrir** and answer in Claude Desktop.
 - **Sessions held by another terminal:** the window shows their progress; answer in that terminal.
 - **Claude sessions that nobody holds:** the cockpit resumes them in one of its own terminals.

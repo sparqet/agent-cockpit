@@ -115,6 +115,7 @@ test('writes in the very session of Claude Desktop, even at work', async () => {
   assert.deepEqual(world.typedInDesktop(), {
     link: 'claude://claude.ai/epitaxy/local_abc',
     session: 'local_abc',
+    title: 'In Desktop',
     text,
   });
   assert.equal(session(key).terminal, undefined);

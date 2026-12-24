@@ -26,7 +26,7 @@ function Whereabouts({ session, attempt }: Pick<Props, 'session' | 'attempt'>) {
   if (session.reach === 'desktop') {
     return (
       <p className="hint">
-        La même session que dans Claude Desktop. À l’envoi, Claude passe devant quelques secondes.
+        La même session que dans Claude Desktop. Ton message y part sans que tu quittes cette page.
       </p>
     );
   }

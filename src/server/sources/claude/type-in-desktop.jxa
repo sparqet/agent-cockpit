@@ -1,30 +1,29 @@
 /*
- * Types a message in a session of Claude Desktop, as its user would: opens the session, pastes, presses Enter.
- * Run by osascript, with {"link": "claude://…", "session": "local_…", "text": "…"} on its standard input.
- * Prints {"result": "…"}:
+ * Writes a message in a session of Claude Desktop and sends it, while the user stays in the application they
+ * are in: the app is driven through macOS Accessibility, without its window coming to the front and without
+ * the keyboard or the clipboard. Then the app shows again the session it was showing.
+ * Run by osascript, with {"link": "claude://…", "session": "local_…", "title": "…", "text": "…"} on its
+ * standard input. Prints {"result": "…"}:
  *
  * - sent
  * - permission: macOS does not let the cockpit control Claude yet; it has just asked the user
  * - closed: the session did not show up
  * - draft: the user has something written there, which is left alone
- * - changed: the window or the text was no longer the expected one, so Enter was not pressed
- * - unsent: Enter was pressed, but the text is still there
+ * - changed: the window or the text was not the expected one, so nothing was sent
+ * - unsent: the message was sent, but the text is still there
  *
- * Enter is pressed only when the window shows the address of that very session and its box holds exactly
- * that text. A message must never reach another agent.
+ * It is sent only when the window shows the address of that very session and its box holds exactly that text.
+ * A message must never reach another agent.
  */
 ObjC.import('Cocoa');
 ObjC.bindFunction('AXIsProcessTrustedWithOptions', ['bool', ['id']]);
 ObjC.bindFunction('AXUIElementCreateApplication', ['id', ['int']]);
 ObjC.bindFunction('AXUIElementCopyAttributeValue', ['int', ['id', 'id', 'id *']]);
 ObjC.bindFunction('AXUIElementSetAttributeValue', ['int', ['id', 'id', 'id']]);
-ObjC.bindFunction('CGEventCreateKeyboardEvent', ['id', ['id', 'unsigned short', 'bool']]);
-ObjC.bindFunction('CGEventSetFlags', ['void', ['id', 'unsigned long long']]);
-ObjC.bindFunction('CGEventPostToPid', ['void', ['int', 'id']]);
+ObjC.bindFunction('AXUIElementPerformAction', ['int', ['id', 'id']]);
 
 const APP = 'com.anthropic.claudefordesktop';
-const KEY = { v: 9, enter: 36 };
-const COMMAND = 1 << 20;
+const SEND = /^(send|envoyer)\b/i;
 
 const attribute = (element, name) => {
   const value = Ref();
@@ -34,14 +33,17 @@ const textOf = (element, name) => {
   const value = ObjC.unwrap(attribute(element, name));
   return typeof value === 'string' ? value : '';
 };
-const isSame = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+const labelOf = (element) => textOf(element, 'AXTitle') || textOf(element, 'AXDescription');
+const press = (element) => $.AXUIElementPerformAction(element, $('AXPress'));
+const spaced = (text) => text.replace(/\s+/g, ' ').trim();
+const isSame = (a, b) => spaced(a) === spaced(b);
 
 function waitFor(seconds, look) {
   const end = Date.now() + seconds * 1000;
   for (;;) {
     const found = look();
     if (found || Date.now() > end) return found;
-    delay(0.1);
+    delay(0.05);
   }
 }
 
@@ -57,80 +59,104 @@ function search(root, passes, found = []) {
   return found;
 }
 
-function press(pid, key, flags = 0) {
-  for (const down of [true, false]) {
-    const event = $.CGEventCreateKeyboardEvent($(), key, down);
-    $.CGEventSetFlags(event, flags);
-    $.CGEventPostToPid(pid, event);
-  }
+const searchApp = (app, passes) =>
+  ObjC.unwrap(attribute(app, 'AXWindows') ?? $([])).flatMap((window) => search(window, passes));
+
+const addressOf = (page) => attribute(page, 'AXURL')?.absoluteString?.js ?? '';
+
+/** The page that shows a session; without a session, the one that shows any. */
+function findPage(app, session = '') {
+  const pages = searchApp(app, (_element, role) => role === 'AXWebArea');
+  return pages.find((page) => (session ? addressOf(page).endsWith(`/${session}`) : /\/local_[\w-]+$/.test(addressOf(page))));
 }
 
-/** The page and the message box of the session, when a window shows it, and only it. */
+/** The page and the message box of a session, when a window shows it, and only it. */
 function findSession(app, session) {
-  for (const window of ObjC.unwrap(attribute(app, 'AXWindows') ?? $([]))) {
-    for (const page of search(window, (_element, role) => role === 'AXWebArea')) {
-      const address = attribute(page, 'AXURL');
-      if (!address || !address.absoluteString.js.endsWith(`/${session}`)) continue;
-      const boxes = search(page, (element, role) => role === 'AXTextArea' && textOf(element, 'AXTitle') === 'Prompt');
-      if (boxes.length === 1) return { page, box: boxes[0] };
-    }
+  const page = findPage(app, session);
+  if (!page) return undefined;
+  const boxes = search(page, (element, role) => role === 'AXTextArea' && textOf(element, 'AXTitle') === 'Prompt');
+  return boxes.length === 1 ? { page, box: boxes[0] } : undefined;
+}
+
+/** Shows a session from the list of the app, which leaves its window where it is. */
+function showFromList(app, session, title) {
+  if (!spaced(title)) return undefined;
+  const names = (element) => [textOf(element, 'AXTitle'), textOf(element, 'AXDescription')].map(spaced);
+  const links = searchApp(
+    app,
+    (element, role) => role === 'AXLink' && names(element).some((name) => name.startsWith(spaced(title))),
+  );
+  const isExact = (element) => names(element).includes(spaced(title));
+  // Several sessions can have the same name: the address tells which one it is.
+  for (const link of [...links.filter(isExact), ...links.filter((element) => !isExact(element))].slice(0, 5)) {
+    press(link);
+    const found = waitFor(1.5, () => findSession(app, session));
+    if (found) return found;
   }
   return undefined;
 }
 
-function copied(pasteboard) {
-  return ObjC.unwrap(pasteboard.pasteboardItems ?? $([])).map((item) => {
-    const copy = $.NSPasteboardItem.alloc.init;
-    for (const type of ObjC.unwrap(item.types)) {
-      const data = item.dataForType(type);
-      if (data && !data.isNil()) copy.setDataForType(data, type);
-    }
-    return copy;
+function write(app, { page, box }, session, text) {
+  const isThere = () => addressOf(page).endsWith(`/${session}`);
+  const written = () => textOf(box, 'AXValue');
+  const fill = (value) => $.AXUIElementSetAttributeValue(box, $('AXValue'), $(value));
+  const buttons = () => search(page, (_element, role) => role === 'AXButton');
+  if (written().trim() !== '') return 'draft';
+
+  const before = new Set(buttons().map(labelOf));
+  if (!isThere()) return 'changed';
+  fill(text);
+  // The button that sends appears once something is written, whatever the language of the app.
+  const button = waitFor(3, () => {
+    if (!isSame(written(), text)) return undefined;
+    const fresh = buttons().filter((element) => !before.has(labelOf(element)));
+    return fresh.find((element) => SEND.test(labelOf(element))) ?? (fresh.length === 1 ? fresh[0] : undefined);
   });
+  if (!button || !isThere() || !isSame(written(), text)) {
+    if (isThere() && isSame(written(), text)) fill('');
+    return 'changed';
+  }
+  press(button);
+  return waitFor(4, () => written().trim() === '') ? 'sent' : 'unsent';
 }
 
-function send({ link, session, text }) {
+function send({ link, session, title, text }) {
   if (!$.AXIsProcessTrustedWithOptions($({ AXTrustedCheckOptionPrompt: true }))) return 'permission';
   const workspace = $.NSWorkspace.sharedWorkspace;
-  const previous = workspace.frontmostApplication;
+  const running = () => ObjC.unwrap($.NSRunningApplication.runningApplicationsWithBundleIdentifier(APP))[0];
+  const connect = (process) => {
+    const app = $.AXUIElementCreateApplication(process.processIdentifier);
+    // Electron describes its pages to other programs only once asked.
+    $.AXUIElementSetAttributeValue(app, $('AXManualAccessibility'), $(true));
+    return app;
+  };
+
+  if (running()) {
+    const app = connect(running());
+    const shown = waitFor(2, () => findPage(app));
+    const [address, name] = shown ? [addressOf(shown), textOf(shown, 'AXTitle').replace(/ - [^-]*$/, '')] : [];
+    const found = findSession(app, session) ?? showFromList(app, session, title);
+    try {
+      if (found) return write(app, found, session, text);
+    } finally {
+      const previous = address?.split('/').at(-1);
+      if (previous && previous !== session) showFromList(app, previous, name);
+    }
+  }
+
+  // Closed, or not in its list: only the link can show it, and the app then comes to the front by itself.
+  const front = workspace.frontmostApplication;
   workspace.openURL($.NSURL.URLWithString(link));
-  const running = waitFor(15, () =>
-    ObjC.unwrap($.NSRunningApplication.runningApplicationsWithBundleIdentifier(APP))[0],
-  );
-  if (!running) return 'closed';
-  const pid = running.processIdentifier;
-  const app = $.AXUIElementCreateApplication(pid);
-  // Electron describes its pages to other programs only once asked.
-  $.AXUIElementSetAttributeValue(app, $('AXManualAccessibility'), $(true));
-  const pasteboard = $.NSPasteboard.generalPasteboard;
-  let kept;
+  const process = waitFor(15, running);
+  if (!process) return 'closed';
+  const app = connect(process);
   try {
     const found = waitFor(10, () => findSession(app, session));
-    if (!found) return 'closed';
-    const { page, box } = found;
-    const isThere = () => {
-      const address = attribute(page, 'AXURL');
-      return address !== undefined && address.absoluteString.js.endsWith(`/${session}`);
-    };
-    const written = () => textOf(box, 'AXValue');
-    if (written().trim() !== '') return 'draft';
-
-    $.AXUIElementSetAttributeValue(box, $('AXFocused'), $(true));
-    if (!waitFor(2, () => ObjC.unwrap(attribute(box, 'AXFocused')))) return 'changed';
-    kept = copied(pasteboard);
-    pasteboard.clearContents;
-    pasteboard.setStringForType($(text), $.NSPasteboardTypeString);
-    if (!isThere()) return 'changed';
-    press(pid, KEY.v, COMMAND);
-    if (!waitFor(3, () => isSame(written(), text)) || !isThere()) return 'changed';
-    press(pid, KEY.enter);
-    return waitFor(4, () => written().trim() === '') ? 'sent' : 'unsent';
+    return found ? write(app, found, session, text) : 'closed';
   } finally {
-    if (kept) {
-      pasteboard.clearContents;
-      if (kept.length > 0) pasteboard.writeObjects($(kept));
+    if (front && !front.isNil() && front.processIdentifier !== process.processIdentifier) {
+      front.activateWithOptions(0);
     }
-    if (previous && !previous.isNil() && previous.processIdentifier !== pid) previous.activateWithOptions(0);
   }
 }
 

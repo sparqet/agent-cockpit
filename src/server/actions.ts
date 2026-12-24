@@ -117,7 +117,7 @@ export class Actions {
     if (session.reach === 'desktop') {
       const appId = this.#claude.desktopId(session.id);
       if (!appId) throw new Refusal('Claude Desktop ne connaît plus cette session.');
-      await typeInDesktop(appId, message);
+      await typeInDesktop({ appId, title: session.title }, message);
       return key;
     }
     return (await this.#continue(session, message)).key;
