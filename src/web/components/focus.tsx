@@ -1,20 +1,23 @@
 import {
   ArrowRight,
   Check,
+  ChevronRight,
   ExternalLink,
   GitBranch,
   GitPullRequest,
   Minimize2,
   Pencil,
   Power,
+  RefreshCw,
   Undo2,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
-import { prefersStill } from '../lib/hooks.ts';
+import { prefersStill, useStored } from '../lib/hooks.ts';
 import { AgentLogo } from './agent-logo.tsx';
-import { CardView, useCardRequest } from './card.tsx';
+import { CardView, isStale, useCardRequest } from './card.tsx';
+import { Answers, hasAnswers } from './choices.tsx';
 import { Composer } from './composer.tsx';
 import { Conversation, type Outgoing } from './conversation.tsx';
 import { TaskList } from './progress.tsx';
@@ -100,6 +103,10 @@ export function Focus(props: Props) {
   const [renaming, setRenaming] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const request = useCardRequest(session, withCard, attempt);
+  // Inside a session the conversation says it all: its summary is for the wall, one click away here.
+  const [unfolded, setUnfolded] = useStored('summary', false);
+  const summed = Boolean(session.topic);
+  const stale = isStale(session, request);
 
   useLayoutEffect(() => {
     if (prefersStill()) return;
@@ -142,6 +149,10 @@ export function Focus(props: Props) {
   const unsent = (text: string) => setOutgoing((sent) => sent.filter((one) => one.text !== text));
   const sent = () => {
     if (review) setTimeout(onNext, BEFORE_NEXT);
+  };
+  const answered = (message: string) => {
+    sending(message);
+    sent();
   };
 
   return (
@@ -219,22 +230,57 @@ export function Focus(props: Props) {
               <Terminal key={terminal.id} id={terminal.id} />
             ) : (
               <>
-                <div className="focus-card">
-                  <div className="column">
-                    <CardView
-                      session={session}
-                      request={request}
-                      attempt={attempt}
-                      full
-                      onSent={(message) => {
-                        sending(message);
-                        sent();
-                      }}
-                    />
+                {(summed || request.can || request.pending) && (
+                  <div className={`summary-bar ${stale ? 'is-stale' : ''}`}>
+                    <div className="column">
+                      <button
+                        className="summary-fold"
+                        aria-expanded={unfolded && summed}
+                        disabled={!summed}
+                        title={unfolded ? 'Replier le résumé' : 'Voir le résumé affiché sur la tuile'}
+                        onClick={() => setUnfolded(!unfolded)}
+                      >
+                        <ChevronRight size={13} /> Résumé
+                      </button>
+                      <span className="summary-note">
+                        {request.pending
+                          ? 'Claude l’écrit…'
+                          : stale
+                            ? 'Il date d’avant la dernière réponse.'
+                            : !summed && 'Cette session n’en a pas encore.'}
+                      </span>
+                      {request.can && (
+                        <button
+                          className="soft summary-refresh"
+                          title="Lui envoie un message. Compte comme un message."
+                          onClick={request.ask}
+                        >
+                          <RefreshCw size={12} /> {summed ? 'Actualiser le résumé' : 'Demander le résumé'}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
+                {unfolded && summed && (
+                  <div className="focus-card">
+                    <div className="column">
+                      <CardView
+                        session={session}
+                        request={request}
+                        attempt={attempt}
+                        full
+                        onSent={answered}
+                      />
+                    </div>
+                  </div>
+                )}
                 <Conversation key={session.key} sessionKey={session.key} outgoing={outgoing} />
                 <div className="column">
+                  {!(unfolded && summed) && hasAnswers(session) && (
+                    <div className="focus-answers">
+                      <Answers session={session} attempt={attempt} onSent={answered} />
+                    </div>
+                  )}
                   <Composer
                     session={session}
                     attempt={attempt}

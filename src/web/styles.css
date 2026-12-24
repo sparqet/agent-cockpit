@@ -1370,15 +1370,68 @@ kbd {
 }
 
 .focus-card .card {
-  position: relative;
   margin-top: 0;
-  padding-right: 34px;
 }
 
-.refresh {
-  position: absolute;
-  top: -3px;
-  right: 0;
+/* One thin line, in a colour of its own, between the title and the conversation. */
+
+.summary-bar {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.summary-bar.is-stale {
+  background: color-mix(in srgb, var(--attention) 16%, var(--surface));
+}
+
+.summary-bar .column {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding-block: 4px;
+  font-size: 12px;
+}
+
+.summary-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.summary-fold svg {
+  transition: transform 0.15s;
+}
+
+.summary-fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.summary-note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-stale .summary-note {
+  color: color-mix(in srgb, var(--attention) 75%, var(--text));
+}
+
+.summary-refresh {
+  flex: none;
+  gap: 5px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.focus-answers .answers {
+  padding: 0 0 8px;
 }
 
 /* Movement: a window grows from its place, a message leaves its box. */

@@ -13,7 +13,7 @@ Running several agents at once means switching between windows to find out which
 one is stuck. Agent Cockpit puts them all on one local page, the ones that need you first.
 
 - **Faire le point.** One button, with the number of sessions that await you. It shows them one after the other,
-  each with its card and its ready answers; your answer sent, the next one comes.
+  each with its ready answers; your answer sent, the next one comes.
 - **One glance per window.** What the work is for, where it stands, what is awaited, and what you have to do, in
   the agent's own words. No invented percentage.
 - **Answers ready to send.** The agent's proposed replies wait in the box: <kbd>Tab</kbd> takes one,
@@ -29,8 +29,9 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
   Claude Desktop shows the new name too; it calls no model. Other agents' sessions are renamed in the cockpit.
 - **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.
 - **Your voice.** The microphone uses Claude Code's own dictation.
-- **Enlarge.** Click a window: it grows from its place, with its card on top, then the whole conversation, or
-  the agent's real terminal. A new answer is written out as it would be in Claude.
+- **Enlarge.** Click a window: it grows from its place and shows the whole conversation, or the agent's real
+  terminal. A new answer is written out as it would be in Claude. One thin line unfolds the summary shown on the
+  wall, and asks for a fresh one.
 - **Any agent.** Claude, Codex, Gemini, Amp, OpenCode, Copilot, Cursor, Capy, or any command you add.
 - **No extra cost.** Watching reads local files: no model is called. Only the card Claude writes for its window,
   if you turn it on, uses a few tokens.
@@ -40,13 +41,13 @@ The interface is in French.
 
 <div align="center">
 
-![Faire le point: one session that awaits you, its summary on top, two answers ready to send](docs/review.jpg)
+![Faire le point: one session that awaits you, its summary unfolded, two answers ready to send](docs/review.jpg)
 
-_**Faire le point** shows the sessions that await you one after the other: the summary, then the answers ready to send._
+_**Faire le point** shows the sessions that await you one after the other. The summary is unfolded here, with the answers ready to send._
 
-![An enlarged window: summary, conversation with a table, steps and sub-agents](docs/focus.jpg)
+![An enlarged window: conversation with a table, steps and sub-agents](docs/focus.jpg)
 
-_An enlarged window: the summary, the whole conversation, the steps and the sub-agents at work._
+_An enlarged window: the whole conversation, the steps and the sub-agents at work._
 
 </div>
 

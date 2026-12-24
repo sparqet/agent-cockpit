@@ -40,6 +40,11 @@ export function useCardRequest(session: Session, withCard: boolean, attempt: Att
   };
 }
 
+/** The summary comes with an answer: after one that brought none, it tells an earlier state. */
+export function isStale(session: Session, request: CardRequest): boolean {
+  return request.can && Boolean(session.topic) && !session.carded;
+}
+
 function Line({ mark, quiet, children }: { mark: string; quiet?: boolean; children: ReactNode }) {
   return (
     <p className={`line ${quiet ? 'is-quiet' : ''}`}>
@@ -73,30 +78,20 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
   const elsewhere = waiting ?? (tasks.length === 0 ? doing : undefined);
   const resting = working ? 'Au travail' : full ? undefined : 'Clique pour lire la conversation';
   const answers = hasAnswers(session);
-  // The summary comes with an answer: after one that brought none, it tells an earlier state.
-  const stale = request.can && Boolean(topic) && !carded;
+  const stale = isStale(session, request);
   const refresh = (event: MouseEvent) => {
     event.stopPropagation();
     request.ask();
   };
   return (
     <div className={`card ${full ? 'is-full' : ''}`}>
-      {stale && (
+      {stale && !full && (
         <p className="stale">
           Ce résumé date d’avant la dernière réponse.
           <button className="link" title="Lui envoie un message. Compte comme un message." onClick={refresh}>
             Actualiser
           </button>
         </p>
-      )}
-      {full && request.can && topic && !stale && (
-        <button
-          className="icon refresh"
-          title="Actualiser le résumé. Compte comme un message."
-          onClick={refresh}
-        >
-          <RefreshCw size={13} />
-        </button>
       )}
       {topic ? (
         <Line mark="📍">{topic}</Line>
