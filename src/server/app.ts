@@ -147,6 +147,11 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
     return { ok: true };
   });
 
+  app.put('/api/standing', async (request) => {
+    await actions.setStanding(Enabled.parse(request.body).enabled);
+    return { ok: true };
+  });
+
   app.get('/api/terminals/:key', { websocket: true }, (socket, request) => {
     const terminal = terminals.get(Key.parse(request.params).key);
     if (!terminal) {

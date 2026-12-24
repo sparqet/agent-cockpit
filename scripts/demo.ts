@@ -52,7 +52,7 @@ const DEMOS: Demo[] = [
     request: 'Customers should be able to get part of an order refunded.',
     feed: [
       { does: 'Run the payment tests' },
-      'All 48 tests pass. The migration adds one column; I need your OK to run it.',
+      '📍 Partial refunds work and the tests pass. The database is not updated yet. → I need your OK to add one column.',
     ],
   },
   {
@@ -67,7 +67,7 @@ const DEMOS: Demo[] = [
     helper: 'Benchmark the new ranking',
     request: 'Search takes two seconds on large catalogues. Bring it under 200 ms.',
     feed: [
-      'The index alone brings it from 2.1 s to 640 ms.',
+      '📍 Search went from 2.1 s to 0.6 s. → I rewrite the ranking to get under 0.2 s.',
       { does: 'Rewrite the ranking query' },
       { does: 'Run the benchmark on 1M products' },
     ],
@@ -90,7 +90,7 @@ const DEMOS: Demo[] = [
     ],
     request: 'Add a dark theme that follows the system.',
     feed: [
-      '212 colours replaced by 14 tokens.',
+      '📍 The dark theme is on every page. → I check that all texts stay readable.',
       { does: 'src/theme/tokens.css' },
       { does: 'Check the contrast of every token pair' },
     ],
@@ -106,7 +106,7 @@ const DEMOS: Demo[] = [
       'Staging runs on Node 24, all health checks are green. The PR is ready to merge.',
     ],
     end: {
-      recap: 'Staging runs on Node 24 and is healthy.',
+      recap: 'Everything runs on Node 24 on the test servers, without errors.',
       ask: 'Staging runs on Node 24. Merge the PR?',
       answers: ['Yes, merge it', 'Wait until Monday'],
     },

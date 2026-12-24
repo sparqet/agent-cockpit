@@ -5,15 +5,15 @@
 **A wall of small live windows, one per AI coding agent.**<br>
 See each one move forward, talk to it, enlarge it with a click.
 
-![The wall: two features with their agents side by side, then one agent waiting for an answer and one ready for more](docs/wall.jpg)
+![The wall: two features with their agents side by side, then one agent waiting for an answer and one at work](docs/wall.jpg)
 
 </div>
 
 Running several agents at once means switching between windows to find out which one is done and which
 one is stuck. Agent Cockpit puts them all on one local page, the ones that need you first.
 
-- **One glance per window.** What you asked, the steps done, where it stands, and what it expects from you. No
-  invented percentage.
+- **One glance per window.** Where it stands, what comes next, the steps done, and what it expects from you, in
+  the agent's own words. No invented percentage.
 - **Answers ready to send.** The agent's proposed replies wait in the box: <kbd>Tab</kbd> takes one,
   <kbd>Tab</kbd> again the next, <kbd>Enter</kbd> sends it.
 - **You decide what is finished.** An agent that stops running is ready for more; it leaves the wall when you
@@ -27,7 +27,8 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
 - **Your voice.** The microphone uses Claude Code's own dictation.
 - **Enlarge.** Click a window for the whole conversation, or the agent's real terminal.
 - **Any agent.** Claude, Codex, Gemini, Amp, OpenCode, Copilot, Cursor, Capy, or any command you add.
-- **No extra cost.** Watching reads local files: no model is called, no token is spent.
+- **No extra cost.** Watching reads local files: no model is called. Only the line Claude writes for its window,
+  if you turn it on, uses a few tokens.
 - **Your subscription only.** Claude never starts from here with a billed API key.
 
 The interface is in French.
@@ -100,8 +101,18 @@ the mobile app too, and Anthropic keeps their transcript on its servers. It is o
 
 ### Where the texts come from
 
-The cockpit asks no model and makes nothing up. A window shows your last request, the summary that Claude
-Desktop or the agent wrote at the end of its turn (sometimes in English), and what it expects from you.
+The cockpit calls no model and makes nothing up. The best text for a window is one Claude writes for it. Press
+**Activer** when the cockpit offers it, and Claude starts its answers with a line such as:
+
+> 📍 Partial refunds work, but customers do not have them yet. → I need your OK to put them online.
+
+The window shows that line: where things stand, then what comes next. This adds a
+[hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings, which joins a short request to each
+message you send; the same switch in the settings removes it. It costs about 300 tokens per message on your plan.
+Scripts that run Claude do not get it.
+
+Without that line, a window shows what the agent announced while it works, then the summary or the first words of
+its answer.
 
 When Claude ends its turn with a question and buttons, the same buttons are in the window: one click sends the
 answer. The message Claude Code suggests next is shown in grey: press Tab to take it. For sessions that run in Claude Desktop, press **Activer** when the cockpit offers it: this adds a
@@ -140,8 +151,8 @@ Shortcuts: <kbd>Tab</kbd> ready answer, <kbd>N</kbd> new agent, <kbd>/</kbd> sea
 - The server listens on `127.0.0.1` only, and requires a secret link that the launcher opens for you.
 - Requests from other sites are refused.
 - API keys, tokens and passwords are masked in conversations. Terminals show what the agent shows.
-- Agents' files are read, never written, except your Claude Code settings if you turn on the suggestions of
-  Claude Desktop. To uninstall, delete this folder, `~/.agent-cockpit` and the
+- Agents' files are read, never written, except your Claude Code settings if you turn on the line
+  Claude writes for its window, or the suggestions of Claude Desktop. To uninstall, turn both off, then delete this folder, `~/.agent-cockpit` and the
   app if you added it.
 - Agents run with your own settings and permissions, as in a terminal.
 

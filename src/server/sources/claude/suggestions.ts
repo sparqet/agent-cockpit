@@ -1,13 +1,12 @@
 import { mkdirSync, watch, type FSWatcher } from 'node:fs';
-import { readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Refusal } from '../../lib/errors.ts';
 import { redact } from '../../lib/redact.ts';
 import { coalesce, SerialQueue } from '../../lib/schedule.ts';
-import { asArray, asObject, asString, type Json } from '../../lib/values.ts';
+import { asObject, asString, type Json } from '../../lib/values.ts';
+import { quoted, UserHook } from './user-hook.ts';
 
 const KEPT = 7 * 24 * 60 * 60_000;
-const EVENT = 'SubagentStop';
 /** Claude Code suggests a few words, never a text. */
 const MAX_LENGTH = 300;
 
@@ -32,17 +31,20 @@ export function parseSuggestion(data: Json): Suggestion | undefined {
   return { sessionId, promptId, text };
 }
 
-/** A hook that drops each suggestion in a folder of the cockpit. It asks no model. */
-function suggestionHook(folder: string) {
-  const quoted = `'${folder.replaceAll("'", `'\\''`)}'`;
-  const command = `[ -d ${quoted} ] && cat > "$(mktemp ${quoted}/XXXXXXXXXX)" || true`;
-  return { matcher: '^$', hooks: [{ type: 'command', command, timeout: 5 }] };
+/** Drops each suggestion in a folder of the cockpit. It asks no model. */
+function suggestionHook(paths: { claude: string }, folder: string): UserHook {
+  const target = quoted(folder);
+  const command = `[ -d ${target} ] && cat > "$(mktemp ${target}/XXXXXXXXXX)" || true`;
+  return new UserHook(paths.claude, 'SubagentStop', {
+    matcher: '^$',
+    hooks: [{ type: 'command', command, timeout: 5 }],
+  });
 }
 
 /** Receives the suggestions of every Claude Code session that has the hook. */
 export class Suggestions {
+  readonly hook: UserHook;
   readonly #folder: string;
-  readonly #settings: string;
   readonly #onSuggestion: (suggestion: Suggestion) => void;
   readonly #queue = new SerialQueue();
   /** File of the latest suggestion of each session. */
@@ -52,12 +54,8 @@ export class Suggestions {
 
   constructor(paths: { data: string; claude: string }, onSuggestion: (suggestion: Suggestion) => void) {
     this.#folder = join(paths.data, 'suggestions');
-    this.#settings = join(paths.claude, 'settings.json');
+    this.hook = suggestionHook(paths, this.#folder);
     this.#onSuggestion = onSuggestion;
-  }
-
-  get hook() {
-    return suggestionHook(this.#folder);
   }
 
   async start(): Promise<void> {
@@ -70,42 +68,6 @@ export class Suggestions {
 
   stop(): void {
     this.#watcher?.close();
-  }
-
-  /** Whether the user's own Claude Code settings hold the hook, so that every session sends its suggestions. */
-  async isEverywhere(): Promise<boolean> {
-    const settings = await this.#readSettings().catch(() => undefined);
-    return asArray(asObject(settings?.hooks)?.[EVENT]).some((entry) => this.#isOurs(entry));
-  }
-
-  /** Adds the hook to the user's Claude Code settings, or takes it out. Nothing else is changed. */
-  async setEverywhere(enabled: boolean): Promise<void> {
-    const { hooks: allHooks, ...others } = await this.#readSettings();
-    const { [EVENT]: current, ...otherHooks } = asObject(allHooks) ?? {};
-    const entries = asArray(current).filter((entry) => !this.#isOurs(entry));
-    if (enabled) entries.push(this.hook);
-    const hooks = entries.length > 0 ? { ...otherHooks, [EVENT]: entries } : otherHooks;
-    const next = Object.keys(hooks).length > 0 ? { ...others, hooks } : others;
-    const target = await realpath(this.#settings).catch(() => this.#settings);
-    await writeFile(target, `${JSON.stringify(next, null, 2)}\n`);
-  }
-
-  #isOurs(entry: unknown): boolean {
-    return JSON.stringify(entry).includes(JSON.stringify(this.hook.hooks[0]?.command));
-  }
-
-  async #readSettings(): Promise<Json> {
-    const content = await readFile(this.#settings, 'utf8').catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return '{}';
-      throw error;
-    });
-    try {
-      const settings = asObject(JSON.parse(content));
-      if (settings) return settings;
-    } catch {
-      // Not ours to repair.
-    }
-    throw new Refusal('Le fichier de réglages de Claude Code est illisible : je n’y touche pas.');
   }
 
   /** Reads the new files, and keeps only the latest of each session. */

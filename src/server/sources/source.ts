@@ -22,7 +22,8 @@ export interface Observed {
   model?: string;
   status: Status;
   headline?: string;
-  detail?: string;
+  next?: string;
+  doing?: string;
   ask?: string;
   replies?: string[];
   choices?: Choice[];

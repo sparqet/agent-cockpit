@@ -465,7 +465,6 @@ kbd {
 }
 
 .where,
-.mission,
 .progress span {
   overflow: hidden;
   color: var(--faint);
@@ -474,18 +473,8 @@ kbd {
   white-space: nowrap;
 }
 
-.mission {
-  margin-top: 4px;
-  color: var(--soft);
-}
-
-.mission b {
-  color: var(--faint);
-  font-weight: 500;
-}
-
 .progress {
-  margin-top: 6px;
+  margin-top: 9px;
 }
 
 .progress div {
@@ -521,7 +510,7 @@ kbd {
 }
 
 .gist,
-.detail,
+.next span,
 .ask span {
   display: -webkit-box;
   font-size: 12.5px;
@@ -529,31 +518,38 @@ kbd {
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.gist {
-  margin-top: 6px;
-  font-weight: 500;
-}
-
-.detail {
-  margin-top: 3px;
-  color: var(--soft);
-  font-size: 12px;
-}
-
-.ask {
-  display: flex;
-  gap: 6px;
-  margin-top: 7px;
-  color: var(--attention);
-}
-
-.ask span {
   -webkit-line-clamp: 3;
 }
 
+.gist {
+  margin-top: 7px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.gist.is-request {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.gist b {
+  color: var(--faint);
+  font-weight: 500;
+}
+
+.next,
+.ask {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--soft);
+}
+
+.ask {
+  color: var(--attention);
+}
+
+.next svg,
 .ask svg {
   flex: none;
   margin-top: 2px;

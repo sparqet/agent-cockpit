@@ -54,14 +54,21 @@ export class Actions {
     this.#capy = deps.capy;
   }
 
-  async readSuggestionSetting(): Promise<void> {
-    this.#hub.setMeta({ suggestions: await this.#claude.suggestions.isEverywhere() });
+  async readUserHooks(): Promise<void> {
+    const { suggestions, standing } = this.#claude;
+    this.#hub.setMeta({ suggestions: await suggestions.hook.isOn(), standing: await standing.isOn() });
   }
 
   /** Lets every Claude session pass on its suggestions, through a hook in the user's settings. */
   async setSuggestions(enabled: boolean): Promise<void> {
-    await this.#claude.suggestions.setEverywhere(enabled);
-    await this.readSuggestionSetting();
+    await this.#claude.suggestions.hook.turn(enabled);
+    await this.readUserHooks();
+  }
+
+  /** Has every Claude session say where it stands, through a hook in the user's settings. */
+  async setStanding(enabled: boolean): Promise<void> {
+    await this.#claude.standing.turn(enabled);
+    await this.readUserHooks();
   }
 
   async refreshAgents(): Promise<void> {
@@ -304,7 +311,7 @@ export class Actions {
   async #claudeOptions(title: string): Promise<string[]> {
     const settings: Record<string, unknown> = {
       voice: { enabled: true, mode: 'tap' },
-      hooks: { SubagentStop: [this.#claude.suggestions.hook] },
+      hooks: { SubagentStop: [this.#claude.suggestions.hook.entry] },
     };
     const own = await readFile(join(this.#paths.claude, 'settings.json'), 'utf8')
       .then((content) => asObject(JSON.parse(content)))

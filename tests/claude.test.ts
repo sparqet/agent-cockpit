@@ -5,7 +5,7 @@ import { parseDesktopSession, parsePlanUsage } from '../src/server/sources/claud
 import { parseAgents } from '../src/server/sources/claude/live.ts';
 import { toChat } from '../src/server/sources/claude/messages.ts';
 import { reduceClaude } from '../src/server/sources/claude/reducer.ts';
-import { judge, observeClaude } from '../src/server/sources/claude/source.ts';
+import { judge, observeClaude, type Facts } from '../src/server/sources/claude/source.ts';
 import { toolSummary } from '../src/server/sources/claude/tools.ts';
 import { parseSuggestion } from '../src/server/sources/claude/suggestions.ts';
 import { emptyHistory } from '../src/server/sources/history.ts';
@@ -76,9 +76,9 @@ test('a question stays open until it is answered', () => {
   assert.equal(read([ask, answer]).prompt, undefined);
 });
 
-test('a window holds one sentence, redacted and without marks', () => {
+test('a window holds a sentence or two, redacted and without marks', () => {
   const history = read([answered(1, [text('**Done**: see `sk-ant-abcdefghijklmnop` for more. Then this.')])]);
-  assert.equal(history.said, 'Done: see [api key] for more.');
+  assert.equal(history.said, 'Done: see [api key] for more. Then this.');
 });
 
 test('the summary and the answers an agent prepares win over its full answer', () => {
@@ -137,11 +137,10 @@ test('a running process has the last word on the status', () => {
   const summary = { id: 'x', category: 'blocked', detail: 'd', action: 'Choose' };
   const live = { id: 's1', status: 'busy' as const };
   assert.equal(judge({ history, desktop: desktop({ summary }), live }).status, 'working');
-  assert.deepEqual(judge({ history, desktop: desktop({ summary }) }), {
-    status: 'attention',
-    headline: 'd',
-    ask: 'Choose',
-  });
+  const { status, headline, ask } = judge({ history, desktop: desktop({ summary }) });
+  assert.deepEqual([status, headline, ask], ['attention', 'ok', 'Choose']);
+  const told = read([said(1, 'Go'), answered(2, [text('📍 It is ready. → your OK, please.')])]);
+  assert.equal(judge({ history: told, desktop: desktop({ summary }) }).ask, 'Your OK, please.');
   assert.equal(judge({ history, live: { ...live, status: 'waiting' } }).status, 'attention');
   assert.equal(judge({ history }).status, 'done');
   assert.equal(judge({ history: read([said(1, 'Go')]) }).status, 'idle');
@@ -253,6 +252,28 @@ test('a question and its answer read as a conversation', () => {
       ['user', 'B'],
     ],
   );
+});
+
+test('a window says where the work stands: what the agent wrote for it, then its plan or its words', () => {
+  const request = said(1, 'Fix it');
+  const planned = answered(
+    2,
+    [tool('p', 'mcp__ccd_turn__update_plan', { intro: 'I look, then fix.', items: [] })],
+    null,
+  );
+  const remark = answered(3, [text('Hm, odd.')], 'tool_use');
+  const step = answered(4, [text('📍 The cause is known. → I write the fix.')], 'tool_use');
+  const end = answered(5, [text('📍 The bug is fixed. → You can try it.\n\nLong answer.')]);
+  const live = { sessionId: 'x', status: 'busy' } as unknown as Facts['live'];
+  const at = (entries: object[], busy = true) => {
+    const { headline, next } = judge({ history: read(entries), live: busy ? live : undefined });
+    return [headline, next];
+  };
+  assert.deepEqual(at([request, planned, remark]), ['I look, then fix.', undefined]);
+  assert.deepEqual(at([request, planned, remark, step]), ['The cause is known.', 'I write the fix.']);
+  assert.deepEqual(at([request, step, end], false), ['The bug is fixed.', 'You can try it.']);
+  assert.deepEqual(at([request, step, answered(5, [text('Fixed.')])], false), ['Fixed.', undefined]);
+  assert.deepEqual(at([request, step, end, said(6, 'Next')]), [undefined, undefined]);
 });
 
 test('names actions as a person would', () => {

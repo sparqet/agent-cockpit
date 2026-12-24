@@ -28,6 +28,7 @@ export const api = {
     call('POST', '/agents', { agent, cwd, prompt }),
   signIn: (agent: string): Target => call('POST', `/agents/${agent}/sign-in`, {}),
   refreshAgents: () => call('POST', '/agents/refresh', {}),
+  standing: (enabled: boolean) => call<undefined>('PUT', '/standing', { enabled }),
   suggestions: (enabled: boolean) => call<undefined>('PUT', '/suggestions', { enabled }),
   sharing: (enabled: boolean) => call<undefined>('PUT', '/sharing', { enabled }),
   notifications: (enabled: boolean) => call('PUT', '/notifications', { enabled }),

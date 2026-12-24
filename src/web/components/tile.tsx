@@ -1,4 +1,4 @@
-import { Check, FolderPlus, Hand, Maximize2, Pin, Undo2 } from 'lucide-react';
+import { ArrowRight, Check, FolderPlus, Hand, Maximize2, Pin, Undo2 } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -28,32 +28,38 @@ interface Props {
   onDrag: (session?: Session) => void;
 }
 
-/** Where things stand, readable at a glance: what was asked, how it goes, what is expected. */
+/** Where things stand, readable at a glance: how far it got, what comes next, what is expected. */
 function Gist({ session }: { session: Session }) {
-  const { status, terminal, title, mission, headline, detail, ask } = session;
+  const { status, terminal, mission, headline, next, doing, tasks, ask } = session;
   if (terminal?.screen && !headline) {
     const lines = terminal.screen.filter((line) => line.trim() !== '').slice(-SCREEN_LINES);
     return <pre className="screen">{lines.join('\n') || 'Démarrage…'}</pre>;
   }
   const news = headline === ask ? undefined : headline;
-  const more = [headline, ask].includes(detail) ? undefined : detail;
+  // What is expected from the user comes next; a declared step says more than the action under way.
+  const following = ask ? undefined : (next ?? (tasks.length === 0 ? doing : undefined));
   return (
     <>
-      {mission && mission !== title && (
-        <p className="mission" title={mission}>
+      {news && <p className="gist">{news}</p>}
+      {!headline && mission && (
+        <p className="gist is-request">
           <b>Toi</b> {mission}
         </p>
       )}
-      <Progress tasks={session.tasks} />
-      {(news || !ask) && (
-        <p className="gist">{news ?? (status === 'working' ? 'Au travail' : 'Clique pour lire')}</p>
+      {!headline && !mission && !ask && (
+        <p className="gist">{status === 'working' ? 'Au travail' : 'Clique pour lire'}</p>
       )}
-      {more && <p className="detail">{more}</p>}
+      {following && (
+        <p className="next">
+          <ArrowRight size={13} /> <span>{following}</span>
+        </p>
+      )}
       {ask && (
         <p className="ask">
           <Hand size={13} /> <span>{ask}</span>
         </p>
       )}
+      <Progress tasks={tasks} />
     </>
   );
 }

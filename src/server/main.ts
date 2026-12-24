@@ -74,7 +74,7 @@ export async function startCockpit(): Promise<Cockpit> {
   await app.listen({ host: '127.0.0.1', port: config.value.port });
 
   void actions.refreshAgents();
-  void actions.readSuggestionSetting();
+  void actions.readUserHooks();
   for (const source of sources) {
     source.start(hub).catch((error: unknown) => console.error(`[cockpit] ${source.agent}:`, error));
   }

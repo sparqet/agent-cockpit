@@ -56,8 +56,10 @@ export interface Session {
   status: Status;
   /** Where it stands, in one sentence written by the agent or its application. */
   headline?: string;
-  /** More about it: the action under way, or what the agent last said. */
-  detail?: string;
+  /** What comes next, or what it waits for, in its own words. */
+  next?: string;
+  /** Action under way. */
+  doing?: string;
   /** What it expects from the user. */
   ask?: string;
   /** Next messages it suggests, to be reviewed before they are sent. */
@@ -130,6 +132,8 @@ export interface CockpitState {
   notifications: boolean;
   /** Whether Claude sessions started elsewhere send the message they suggest. */
   suggestions: boolean;
+  /** Whether Claude is asked to say where each session stands. */
+  standing: boolean;
   /** Whether the Claude sessions started here can be written in from Claude's applications too. */
   sharing: boolean;
   features: Feature[];

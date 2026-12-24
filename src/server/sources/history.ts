@@ -23,6 +23,10 @@ export interface History {
   prompt?: { id: string; text: string };
   /** Last thing the agent said, in one sentence. */
   said?: string;
+  /** Where it said the work stands, for the request under way. */
+  standing?: { now: string; next?: string };
+  /** What it announced it would do for the request under way. */
+  plan?: string;
   /** Last action it described. */
   doing?: string;
   /** Question its last message ends with. */
@@ -83,6 +87,8 @@ export function newMission(history: History, text: string): void {
   history.prompt = undefined;
   history.error = undefined;
   history.said = undefined;
+  history.standing = undefined;
+  history.plan = undefined;
   history.doing = undefined;
   history.question = undefined;
   history.proposed = undefined;

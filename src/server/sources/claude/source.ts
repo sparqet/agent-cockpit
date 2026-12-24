@@ -9,7 +9,9 @@ import { DesktopMetadata, type DesktopSession } from './desktop.ts';
 import { LiveSessions, type LiveSession } from './live.ts';
 import { readChat } from './messages.ts';
 import { isRelevant, reduceClaude } from './reducer.ts';
+import { standingHook } from './standing.ts';
 import { Suggestions, type Suggestion } from './suggestions.ts';
+import type { UserHook } from './user-hook.ts';
 
 const AGENT = 'claude';
 const SESSION_FILE = /^[^/]+\/([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/;
@@ -37,17 +39,19 @@ function closingOf({ history, desktop }: Facts): Closing | undefined {
   return closing && closing.after === history?.answerId ? closing : undefined;
 }
 
-type Judgement = Pick<Observed, 'status' | 'headline' | 'ask'>;
+type Judgement = Pick<Observed, 'status' | 'headline' | 'next' | 'ask'>;
 
 /** State of a session, from the most to the least authoritative evidence. */
 export function judge(facts: Facts): Judgement {
   const { history, desktop, live } = facts;
   const said = history?.said;
+  const { now, next } = history?.standing ?? {};
   if (live?.status === 'waiting') {
     const waiting = WAITING[live.waitingFor ?? ''] ?? 'Attend ton intervention';
-    return { status: 'attention', headline: said, ask: history?.prompt?.text ?? waiting };
+    return { status: 'attention', headline: now ?? said, ask: history?.prompt?.text ?? waiting };
   }
-  if (live?.status === 'busy') return { status: 'working', headline: said };
+  // Remarks made along the way mean little on their own; what it set out to do is clearer.
+  if (live?.status === 'busy') return { status: 'working', headline: now ?? history?.plan ?? said, next };
 
   const lastAt = Math.max(history?.lastAt ?? 0, desktop?.lastActivityAt ?? 0);
   const recentError = (desktop?.errorAt ?? 0) >= lastAt - 60_000 ? desktop?.error : undefined;
@@ -58,16 +62,16 @@ export function judge(facts: Facts): Judgement {
   const summary = desktop?.summary;
   const closing = closingOf(facts);
   const question = closing?.ask ?? history?.question;
-  // Once the agent has summed up its turn, its last words are that summary.
-  const headline = closing?.recap ?? ((history?.proposed ? said : summary?.detail) || said);
+  // The app's own note comes last: it is a few keywords, often in English.
+  const headline = now ?? closing?.recap ?? said ?? (summary?.detail || undefined);
   if (summary?.category === 'blocked') {
-    return { status: 'attention', headline, ask: question ?? (summary.action || undefined) };
+    return { status: 'attention', headline, next, ask: question ?? next ?? (summary.action || undefined) };
   }
-  if (closing?.choices.length) return { status: 'attention', headline, ask: question };
-  if (summary) return { status: 'done', headline, ask: question };
+  if (closing?.choices.length) return { status: 'attention', headline, next, ask: question };
+  if (summary) return { status: 'done', headline, next, ask: question };
   if (history?.turn === 'agent') return { status: 'idle', headline: 'Interrompue avant la fin' };
   if (history?.mission) {
-    return { status: 'done', headline, ask: question };
+    return { status: 'done', headline, next, ask: question };
   }
   return { status: live ? 'idle' : 'unknown' };
 }
@@ -112,7 +116,7 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
   const { history, desktop, live } = facts;
   if (!desktop && !live && isHelperRun(history)) return undefined;
   if (desktop?.archived && !live) return undefined;
-  const { status, headline, ask } = judge(facts);
+  const { status, headline, next, ask } = judge(facts);
   const tasks = settleTasks(history?.tasks ?? [], status);
   const running = live !== undefined && live.status !== 'unknown';
   const pullRequests = [...(desktop?.pullRequests ?? [])];
@@ -129,7 +133,8 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
     model: history?.model ?? desktop?.model,
     status,
     headline,
-    detail: status === 'working' ? history?.doing : history?.said,
+    next,
+    doing: status === 'working' ? history?.doing : undefined,
     ask,
     ...proposals(facts, status),
     live: running,
@@ -157,6 +162,7 @@ export class ClaudeSource implements Source {
   readonly #desktop: DesktopMetadata;
   readonly #live: LiveSessions;
   readonly suggestions: Suggestions;
+  readonly standing: UserHook;
   #sink?: Sink;
 
   constructor(paths: Omit<Paths, 'codex'>, store: Store, events: ClaudeEvents) {
@@ -182,6 +188,7 @@ export class ClaudeSource implements Source {
       (desktop) => this.#merge(desktop.id, { desktop }),
       (usage) => events.usage(usage),
     );
+    this.standing = standingHook(paths);
     this.suggestions = new Suggestions(paths, (suggestion) =>
       this.#merge(suggestion.sessionId, { suggestion }),
     );

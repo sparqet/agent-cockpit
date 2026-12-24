@@ -22,6 +22,8 @@ interface Props {
   sharing: boolean;
   suggestions: boolean;
   onSuggestions: () => void;
+  standing: boolean;
+  onStanding: () => void;
   dark: boolean;
   onTheme: () => void;
   onNew: () => void;
@@ -92,6 +94,10 @@ export function TopBar(props: Props) {
         <label title="Utilise Remote Control, qui garde ces conversations sur les serveurs d’Anthropic">
           <input type="checkbox" checked={props.sharing} onChange={() => void api.sharing(!props.sharing)} />
           Écrire aussi depuis Claude dans mes sessions d’ici
+        </label>
+        <label title="Ajoute un hook à tes réglages Claude Code, ou l’enlève. Environ 300 tokens par message">
+          <input type="checkbox" checked={props.standing} onChange={props.onStanding} />
+          Claude dit où il en est sur chaque tuile
         </label>
         <label title="Ajoute un hook à tes réglages Claude Code, ou l’enlève">
           <input type="checkbox" checked={props.suggestions} onChange={props.onSuggestions} />

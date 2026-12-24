@@ -41,6 +41,7 @@ export function App() {
   const [folded, setFolded] = useStored<string[]>('folded-groups', ['settled']);
   const [dark, setDark] = useStored('dark', matchMedia('(prefers-color-scheme: dark)').matches);
   const [declined, setDeclined] = useStored('suggestions-declined', false);
+  const [silent, setSilent] = useStored('standing-declined', false);
   const [search, setSearch] = useState('');
   const [all, setAll] = useState(false);
   const [focused, setFocused] = useState<string>();
@@ -131,6 +132,7 @@ export function App() {
     />
   );
   const passOnSuggestions = (enabled: boolean) => attempt(() => api.suggestions(enabled));
+  const askStanding = (enabled: boolean) => attempt(() => api.standing(enabled));
   const focusedSession = sessions.find((session) => session.key === focused);
   const claude = state?.agents.find((agent) => agent.id === 'claude');
 
@@ -153,6 +155,8 @@ export function App() {
         sharing={state?.sharing ?? false}
         suggestions={state?.suggestions ?? false}
         onSuggestions={() => void passOnSuggestions(!state?.suggestions)}
+        standing={state?.standing ?? false}
+        onStanding={() => void askStanding(!state?.standing)}
         dark={dark}
         onTheme={() => setDark(!dark)}
         onNew={() => setCreating(true)}
@@ -176,7 +180,22 @@ export function App() {
           </button>
         </div>
       )}
-      {claude?.signedIn && state && !state.suggestions && !declined && (
+      {claude?.installed && state && !state.standing && !silent && (
+        <div className="banner">
+          <span>
+            Demander à Claude de dire où il en est, en une ligne au début de chaque réponse ? C’est cette
+            ligne que la tuile affichera. Cela ajoute un hook à tes réglages Claude Code, et environ 300
+            tokens par message sur ton abonnement.
+          </span>
+          <button className="primary" onClick={() => void askStanding(true)}>
+            Activer
+          </button>
+          <button className="soft" onClick={() => setSilent(true)}>
+            Non merci
+          </button>
+        </div>
+      )}
+      {claude?.signedIn && state && (state.standing || silent) && !state.suggestions && !declined && (
         <div className="banner">
           <span>
             Afficher ici les réponses que Claude te propose dans Claude Desktop ? Cela ajoute un hook à tes

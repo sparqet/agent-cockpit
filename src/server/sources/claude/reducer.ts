@@ -2,6 +2,7 @@ import type { Task } from '../../../shared/types.ts';
 import { oneLine } from '../../lib/redact.ts';
 import { asArray, asNumber, asObject, asString, asTime, contentText, type Json } from '../../lib/values.ts';
 import { parseClosing } from './closing.ts';
+import { readStanding } from './standing.ts';
 import { described } from './tools.ts';
 import { userMessage } from './user-message.ts';
 import { agentSaid, lead, newMission, pushSubAgent, touch, type History } from '../history.ts';
@@ -45,6 +46,7 @@ function toTasks(items: unknown[]): Task[] {
 /** Applies an update of the Desktop task list (1-based positions). */
 function updatePlan(history: History, input: Json): void {
   if (Array.isArray(input.items)) {
+    history.plan = oneLine(asString(input.intro) ?? '', 220) || undefined;
     history.tasks = toTasks(input.items);
     history.taskIds = [];
     return;
@@ -131,6 +133,13 @@ function taskNotification(history: History, text: string): void {
   if (agent) agent.status = /<status>(failed|killed)/.test(text) ? 'error' : 'done';
 }
 
+/** Whatever ends a turn is newer than where the work stood before. */
+function spoke(history: History, text: string): void {
+  const { standing, rest } = readStanding(text);
+  if (standing || history.turn === 'user') history.standing = standing;
+  agentSaid(history, rest);
+}
+
 function assistant(history: History, entry: Json): void {
   const message = asObject(entry.message) ?? {};
   if (entry.isApiErrorMessage === true || entry.error !== undefined) {
@@ -144,7 +153,7 @@ function assistant(history: History, entry: Json): void {
   history.turn = message.stop_reason === 'end_turn' ? 'user' : 'agent';
   for (const item of asArray(message.content)) {
     const block = asObject(item);
-    if (block?.type === 'text') agentSaid(history, asString(block.text) ?? '');
+    if (block?.type === 'text') spoke(history, asString(block.text) ?? '');
     if (block?.type !== 'tool_use') continue;
     const input = asObject(block.input) ?? {};
     const name = String(block.name);

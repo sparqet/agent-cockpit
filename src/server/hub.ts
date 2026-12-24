@@ -27,6 +27,7 @@ export class Hub implements Sink {
     agents: [],
     notifications: false,
     suggestions: false,
+    standing: false,
     sharing: false,
     features: [],
   };
@@ -205,7 +206,8 @@ function buildSession(
     model: observed?.model,
     status: observed?.status ?? 'unknown',
     headline: observed?.headline,
-    detail: observed?.detail,
+    next: observed?.next,
+    doing: observed?.doing,
     ask: observed?.ask,
     replies: observed?.replies ?? [],
     choices: observed?.choices ?? [],

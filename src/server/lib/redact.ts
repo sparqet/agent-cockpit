@@ -40,11 +40,13 @@ export function plain(markdown: string): string {
     .replace(/(\*\*|__|`)/g, '');
 }
 
-/** First sentence of a message, which is where agents say what matters. */
+/** Start of a message, where agents say what matters: a very short sentence does not stand alone. */
 export function headline(markdown: string): string {
-  const text = oneLine(plain(markdown).replace(/^\s*•\s+/, ''), 400);
-  const sentence = /^.{25,}?[.!?…](?=\s|$)/.exec(text)?.[0] ?? text;
-  return clip(sentence, 200);
+  const text = plain(markdown)
+    .replace(/\s*:?\s*https?:\/\/\S+/g, '')
+    .replace(/^\s*(•\s+)?/, '');
+  const sentence = /^[\s\S]{60,}?([.!?…](?=\s|$)|(?=\n))/.exec(text)?.[0] ?? text;
+  return oneLine(sentence, 220);
 }
 
 /** Question a message ends with, if any. */
