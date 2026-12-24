@@ -1,6 +1,7 @@
-import { ChevronDown, Pencil } from 'lucide-react';
+import { ChevronDown, Eye, Pencil, Plus, Send } from 'lucide-react';
 import { useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import type { Feature, Status } from '../../shared/types.ts';
+import { isNew, useSeen } from '../lib/seen.ts';
 import type { Card } from '../lib/wall.ts';
 import { StatusIcon } from './status.tsx';
 import { Wall } from './wall.tsx';
@@ -15,6 +16,14 @@ interface Props {
   folded: boolean;
   onFold: () => void;
   onRename: (name: string) => void;
+  /** Whether it is alone on the wall, and how many sessions await the user out of sight then. */
+  alone: boolean;
+  elsewhere: number;
+  onAlone: () => void;
+  /** Starts an agent in it. */
+  onAdd: () => void;
+  /** Writes to several of its agents. */
+  onWrite: () => void;
   /** Called with the key of a session dropped here. */
   onDrop: (key: string) => void;
   children: ReactNode;
@@ -49,12 +58,16 @@ export function useDrop(onDrop: (key: string) => void) {
 }
 
 /** The sessions that work on the same thing, side by side under its name. */
-export function FeatureBox({ feature, cards, folded, onFold, onRename, onDrop, children }: Props) {
+export function FeatureBox(props: Props) {
+  const { feature, cards, folded, onFold, onRename, alone, elsewhere, onAlone, onAdd, onWrite } = props;
+  const { onDrop, children } = props;
+  useSeen();
   const [renaming, setRenaming] = useState(false);
   const { over, handlers } = useDrop(onDrop);
   const color = COLORS[feature.color % COLORS.length];
   // As wide as what its windows span, so that small features share a row.
   const wide = cards.reduce((sum, { session }) => sum + (session.size?.columns ?? 1), 0);
+  const news = cards.filter(({ session }) => isNew(session)).length;
   const count = (status: Status) => cards.filter((card) => card.status === status).length;
   const rename = (name: string) => {
     setRenaming(false);
@@ -62,7 +75,7 @@ export function FeatureBox({ feature, cards, folded, onFold, onRename, onDrop, c
   };
   return (
     <section
-      className={`feature ${over ? 'is-over' : ''}`}
+      className={`feature ${over ? 'is-over' : ''} ${alone ? 'is-alone' : ''}`}
       style={{ '--feature': color, '--windows': folded ? 1 : wide } as CSSProperties}
       aria-label={feature.name}
       {...handlers}
@@ -104,6 +117,32 @@ export function FeatureBox({ feature, cards, folded, onFold, onRename, onDrop, c
               </span>
             ),
         )}
+        {news > 0 && (
+          <span className="count is-new" title={t.news.count(news)}>
+            <i className="new-dot" /> {news}
+          </span>
+        )}
+        <div className="feature-tools">
+          {alone && (
+            <button className="soft" onClick={onAlone}>
+              {t.feature.all}
+              {elsewhere > 0 && ` · ${t.feature.elsewhere(elsewhere)}`}
+            </button>
+          )}
+          {cards.length > 1 && (
+            <button className="icon" title={t.group.write} onClick={onWrite}>
+              <Send size={14} />
+            </button>
+          )}
+          {!alone && (
+            <button className="icon" title={t.feature.only} onClick={onAlone}>
+              <Eye size={15} />
+            </button>
+          )}
+          <button className="icon" title={t.feature.add} onClick={onAdd}>
+            <Plus size={16} />
+          </button>
+        </div>
       </header>
       {!folded && <Wall>{children}</Wall>}
     </section>

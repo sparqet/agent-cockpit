@@ -1,6 +1,6 @@
 import { ChevronDown, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Session } from '../shared/types.ts';
+import type { Later, Session } from '../shared/types.ts';
 import { toggled } from './components/checklist.tsx';
 import { CardsBanner } from './components/cards-banner.tsx';
 import { DropBar } from './components/drop-bar.tsx';
@@ -8,6 +8,8 @@ import { FeatureBox } from './components/feature-box.tsx';
 import { FeaturePicker } from './components/feature-picker.tsx';
 import { Focus } from './components/focus.tsx';
 import { Glide } from './components/glide.tsx';
+import { GroupMessage } from './components/group-message.tsx';
+import { LaterPicker } from './components/later-picker.tsx';
 import { NewAgent } from './components/new-agent.tsx';
 import { Shortcuts } from './components/shortcuts.tsx';
 import { Tile } from './components/tile.tsx';
@@ -20,6 +22,7 @@ import { api } from './lib/api.ts';
 import { useCockpit } from './lib/cockpit.ts';
 import { letGo, useHeld, useHolding } from './lib/held.ts';
 import { follow } from './lib/language.ts';
+import { backWhen } from './lib/later.ts';
 import type { Side } from './lib/moving.ts';
 import { prefersStill, useLasting, useNow, useStored } from './lib/hooks.ts';
 import {
@@ -100,6 +103,12 @@ export function App() {
   const [creating, setCreating] = useState(false);
   /** The sessions being put under a feature: one, or two dropped on each other. */
   const [filing, setFiling] = useState<Session[]>();
+  /** The feature shown alone, the one written to, and the one an agent is being started in. */
+  const [alone, setAlone] = useState<string>();
+  const [writing, setWriting] = useState<string>();
+  const [joining, setJoining] = useState<string>();
+  /** The session being put off. */
+  const [delaying, setDelaying] = useState<Session>();
   const [dragged, setDragged] = useState<Session>();
   const [error, setError] = useState<string>();
   const [fresh, setFresh] = useState<string>();
@@ -141,6 +150,12 @@ export function App() {
 
   // A session that went away while it was enlarged leaves the wall in front.
   const enlarged = state?.sessions.some(({ key }) => key === focused) ?? false;
+  const asking =
+    creating || filing !== undefined || helping || writing !== undefined || delaying !== undefined;
+  const create = useCallback((feature?: string) => {
+    setJoining(feature);
+    setCreating(true);
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // From one enlarged session to its neighbour on the wall, without going back to the wall.
@@ -154,9 +169,9 @@ export function App() {
         if (target) switchTo(target);
         return;
       }
-      const busy = enlarged || creating || filing !== undefined || helping;
+      const busy = enlarged || asking;
       if (isTyping(event.target) || event.metaKey || event.ctrlKey || busy) return;
-      if (event.key === 'n') setCreating(true);
+      if (event.key === 'n') create(alone);
       else if (event.key === '/') searchBox.current?.focus();
       else if (event.key === '?') setHelping(true);
       else return;
@@ -164,7 +179,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [focused, enlarged, creating, filing, helping, switchTo]);
+  }, [focused, enlarged, asking, create, alone, switchTo]);
 
   /** Runs an action, follows it to the window where it takes place, and shows why it failed. */
   const attempt = useCallback(async (action: () => Promise<{ key: string } | undefined>) => {
@@ -191,6 +206,8 @@ export function App() {
   }, []);
   const stopFiling = useCallback(() => setFiling(undefined), []);
   const stopCreating = useCallback(() => setCreating(false), []);
+  const stopWriting = useCallback(() => setWriting(undefined), []);
+  const stopDelaying = useCallback(() => setDelaying(undefined), []);
   const stopHelping = useCallback(() => setHelping(false), []);
   const closeNotice = useCallback(() => setNotice(undefined), []);
   const closeError = useCallback(() => setError(undefined), []);
@@ -211,6 +228,15 @@ export function App() {
     [attempt],
   );
 
+  /** Asks when to come back to a session. One that is put off comes back at once instead. */
+  const delay = useCallback(
+    (session: Session) => {
+      if (session.later) void attempt(() => api.mark(session.key, { later: null }));
+      else setDelaying(session);
+    },
+    [attempt],
+  );
+
   const known = state?.agents;
   const nameOf = useCallback(
     (id: string) => known?.find((agent) => agent.id === id)?.name ?? id.charAt(0).toUpperCase() + id.slice(1),
@@ -225,7 +251,7 @@ export function App() {
   // The wall by keyboard: from a window to the next, then what the pointer would do there.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const busy = enlarged || creating || filing !== undefined || helping;
+      const busy = enlarged || asking;
       if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey || busy) return;
       const go = (way: Way, from = cursor) => {
         const next = neighbour(placedTiles(), from, way);
@@ -238,6 +264,7 @@ export function App() {
       const session = sessions.find(({ key }) => key === cursor);
       const tile = cursor === undefined ? null : tileOf(cursor);
       if (way && (cursor !== undefined || event.key.length === 1)) go(way);
+      else if (event.key === 'Escape' && cursor === undefined && alone !== undefined) setAlone(undefined);
       else if (!session || !tile) return;
       else if (event.key === 'Escape') setCursor(undefined);
       else if (event.key === 'Enter') {
@@ -254,6 +281,8 @@ export function App() {
         // The keyboard goes on to its neighbour: the window is about to leave.
         if (session.status !== 'working' && go('right') === cursor) go('left');
         settle(session);
+      } else if (event.key === 'l') {
+        delay(session);
       } else return;
       event.preventDefault();
     };
@@ -265,7 +294,7 @@ export function App() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onPointer);
     };
-  }, [attempt, creating, cursor, enlarged, expand, filing, helping, sessions, settle]);
+  }, [alone, asking, attempt, cursor, delay, enlarged, expand, sessions, settle]);
   const current = sessions.filter((session) => all || search !== '' || isCurrent(session, now));
   const older = sessions.length - current.length;
   const agentCounts = countBy(current, (session) => session.agent);
@@ -276,7 +305,18 @@ export function App() {
       isChosen(session.project, projects, projectNames) &&
       (search === '' || matches(session, search)),
   );
-  const { groups, others } = inFeatures(toCards(shown), state?.features ?? []);
+  const split = inFeatures(toCards(shown), state?.features ?? []);
+  // A feature that emptied, or that the filters hide, gives the wall back.
+  const only = split.groups.filter(({ feature }) => feature.name === alone);
+  const isAlone = only.length > 0;
+  const groups = isAlone ? only : split.groups;
+  const others = isAlone ? [] : split.others;
+  const outOfSight = isAlone
+    ? [
+        ...split.groups.filter((group) => group !== only[0]).flatMap(({ cards }) => cards),
+        ...split.others,
+      ].filter((card) => awaitsUser(card) && !card.session.settled).length
+    : 0;
   const held = useHeld();
   const sections = inSections(others, held);
   // The wall as it is shown, for the windows held where they are and the ones dropped beside another.
@@ -298,7 +338,9 @@ export function App() {
       letGo(key, on.key);
       if (side === 'with') return setFiling([on, moved.session]);
       const marks = dropBeside(row, key, on.key, side);
-      if (marks) void attempt(() => api.mark(key, marks));
+      // Moved among the others by hand, a session that was put off is back.
+      const back = moved.session.later && row.section !== 'later' ? { later: null } : {};
+      if (marks) void attempt(() => api.mark(key, { ...marks, ...back }));
     },
     [attempt],
   );
@@ -346,8 +388,25 @@ export function App() {
   );
   const file = (keys: string[], feature: string | null) => {
     setFiling(undefined);
-    for (const key of keys) void attempt(() => api.mark(key, { feature }));
+    for (const key of keys)
+      void attempt(() => api.mark(key, feature === null ? { feature } : { feature, later: null }));
   };
+  const titleOf = (key: string) => sessions.find((session) => session.key === key)?.title ?? '…';
+  const putOff = ({ key, title }: Session, later: Later) => {
+    setDelaying(undefined);
+    void attempt(() => api.mark(key, { later })).then((done) => {
+      if (!done) return;
+      setNotice({
+        text: t.later.done(title),
+        undo: () => void attempt(() => api.mark(key, { later: null })),
+      });
+      // Put off while enlarged: the user is done with it for now.
+      if (focused !== key) return;
+      if (seen) next();
+      else close();
+    });
+  };
+  const written = split.groups.find(({ feature }) => feature.name === writing);
   const fileOne = useCallback((session: Session) => setFiling([session]), []);
   const tile = (card: Card) => (
     <Tile
@@ -362,6 +421,8 @@ export function App() {
       onExpand={expand}
       onFile={fileOne}
       onSettle={settle}
+      comesBack={card.session.later && backWhen(card.session.later, now, titleOf)}
+      onLater={delay}
       onDrag={setDragged}
       onDropped={dropped}
     />
@@ -423,7 +484,7 @@ export function App() {
         onLanguage={(language) => set(() => api.language(language))}
         dark={dark}
         onTheme={() => setDark(!dark)}
-        onNew={() => setCreating(true)}
+        onNew={() => create(isAlone ? alone : undefined)}
         awaiting={awaited}
         onReview={next}
       />
@@ -488,7 +549,15 @@ export function App() {
                 cards={cards}
                 folded={folded.includes(`feature:${feature.name}`)}
                 onFold={() => setFolded(toggled(folded, `feature:${feature.name}`))}
-                onRename={(name) => void attempt(() => api.renameFeature(feature.name, name))}
+                onRename={(name) => {
+                  void attempt(() => api.renameFeature(feature.name, name));
+                  if (alone === feature.name) setAlone(name.trim());
+                }}
+                alone={isAlone}
+                elsewhere={outOfSight}
+                onAlone={() => setAlone(isAlone ? undefined : feature.name)}
+                onAdd={() => create(feature.name)}
+                onWrite={() => setWriting(feature.name)}
                 onDrop={(key) => file([key], feature.name)}
               >
                 {cards.map(tile)}
@@ -539,13 +608,13 @@ export function App() {
               {t.common.showAll}
             </button>
           ) : (
-            <button className="primary" onClick={() => setCreating(true)}>
+            <button className="primary" onClick={() => create()}>
               <Plus size={15} /> {t.common.newAgent}
             </button>
           )}
         </div>
       )}
-      {(all || older > 0) && search === '' && (
+      {(all || older > 0) && search === '' && !isAlone && (
         <button className="soft more" onClick={() => setAll(!all)}>
           {all ? t.page.backToCurrent : t.page.older(older)}
         </button>
@@ -571,6 +640,7 @@ export function App() {
           onOpen={expand}
           attempt={attempt}
           onSettle={settle}
+          onLater={delay}
           onClose={close}
         />
       )}
@@ -595,7 +665,32 @@ export function App() {
         />
       )}
       {creating && state && (
-        <NewAgent agents={state.agents} sessions={sessions} attempt={attempt} onClose={stopCreating} />
+        <NewAgent
+          agents={state.agents}
+          sessions={sessions}
+          feature={joining}
+          attempt={attempt}
+          onClose={stopCreating}
+        />
+      )}
+      {written && (
+        <GroupMessage
+          feature={written.feature.name}
+          cards={written.cards}
+          nameOf={nameOf}
+          attempt={attempt}
+          onClose={stopWriting}
+        />
+      )}
+      {delaying && (
+        <LaterPicker
+          session={delaying}
+          working={sessions.filter(({ status, reach }) => status === 'working' && reach !== 'cloud')}
+          now={now}
+          nameOf={nameOf}
+          onChoose={(later) => putOff(delaying, later)}
+          onClose={stopDelaying}
+        />
       )}
       {helping && <Shortcuts onClose={stopHelping} />}
       {notice && !error && (

@@ -12,6 +12,8 @@ const schema = z.object({
   notifications: z.boolean().default(false),
   /** Asks the repository the cockpit was cloned from, a few times a day, whether a newer commit exists. */
   updates: z.boolean().default(true),
+  /** Shows Claude's cloud sessions too, from the list Claude Code keeps for each project. */
+  cloud: z.boolean().default(true),
   /** Lets Claude's applications write in the sessions started here, through Remote Control. */
   sharing: z.boolean().default(false),
   /** Groups of sessions made by the user. */

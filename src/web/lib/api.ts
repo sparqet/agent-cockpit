@@ -1,4 +1,4 @@
-import type { ChatPage, Size } from '../../shared/types.ts';
+import type { ChatPage, Later, Size } from '../../shared/types.ts';
 import { whileLeaving } from './leaving.ts';
 import { t, type Locale } from '../../shared/texts/index.ts';
 
@@ -23,6 +23,7 @@ interface Marks {
   feature?: string | null;
   place?: number;
   size?: Size | null;
+  later?: Later | null;
 }
 
 export const api = {
@@ -30,16 +31,23 @@ export const api = {
     call<ChatPage>('GET', `${session(key)}/messages${before ? `?before=${before}` : ''}`),
   send: (key: string, text: string): Target =>
     whileLeaving(key, () => call('POST', `${session(key)}/send`, { text })),
+  /** Prepares a message: it leaves once the agent has finished, or right away and is kept if it cannot. */
+  queue: (key: string, text: string, now = false) =>
+    call<undefined>('POST', `${session(key)}/queue`, { text, now }),
+  sendQueued: (key: string, id: string): Target =>
+    whileLeaving(key, () => call('POST', `${session(key)}/queue/${id}`, {})),
+  dropQueued: (key: string, id: string) => call<undefined>('DELETE', `${session(key)}/queue/${id}`),
+  linkCloud: (key: string, address: string) => call<undefined>('PUT', `${session(key)}/cloud`, { address }),
   dictation: (step: 'listen' | 'heard' | 'quiet', key?: string) =>
     call<{ text: string }>('POST', '/dictation', { step, key }),
   act: (key: string, action: 'resume' | 'interrupt' | 'stop' | 'open' | 'share'): Target =>
     call('POST', `${session(key)}/${action}`, {}),
-  /** Null takes a size or a feature away. */
+  /** Null takes a size, a feature or a delay away. */
   mark: (key: string, marks: Marks) => call<undefined>('PATCH', session(key), marks),
   rename: (key: string, title: string) => call<undefined>('PUT', `${session(key)}/title`, { title }),
   renameFeature: (from: string, to: string) => call<undefined>('PUT', '/features', { from, to }),
-  start: (agent: string, cwd: string, prompt: string): Target =>
-    call('POST', '/agents', { agent, cwd, prompt }),
+  start: (agent: string, cwd: string, prompt: string, feature?: string): Target =>
+    call('POST', '/agents', { agent, cwd, prompt, feature }),
   signIn: (agent: string): Target => call('POST', `/agents/${agent}/sign-in`, {}),
   refreshAgents: () => call('POST', '/agents/refresh', {}),
   standing: (enabled: boolean) => call<undefined>('PUT', '/standing', { enabled }),

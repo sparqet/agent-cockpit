@@ -89,6 +89,8 @@ export const fr: Texts = {
     attention: 'À toi',
     working: 'Au travail',
     ready: 'Au repos',
+    later: 'Plus tard',
+    cloud: 'Dans le cloud',
   },
 
   status: {
@@ -100,6 +102,56 @@ export const fr: Texts = {
     unknown: 'Inconnu',
   },
 
+  queue: {
+    title: 'Messages préparés',
+    add: 'Envoyer quand il aura fini (Cmd+Entrée)',
+    edit: 'Reprendre dans la zone de message',
+    now: 'Envoyer maintenant',
+    retry: 'Renvoyer',
+    drop: 'Retirer',
+    cutShort:
+      'Le cockpit s’est arrêté pendant que ce message partait. Vérifie s’il est arrivé avant de le renvoyer.',
+  },
+  later: {
+    title: (title) => `Remettre « ${title} » à plus tard`,
+    putOff: 'Plus tard : la mettre de côté (L)',
+    takeBack: 'La reprendre maintenant',
+    hour: 'Dans une heure',
+    evening: 'Ce soir',
+    tomorrow: 'Demain matin',
+    whenStops: 'Quand l’une de celles-ci s’arrête',
+    after: (title) => `Revient quand « ${title} » s’arrête`,
+    today: (hour) => `Revient à ${hour}`,
+    tomorrowAt: (hour) => `Revient demain à ${hour}`,
+    on: (day, hour) => `Revient ${day} à ${hour}`,
+    done: (title) => `« ${title} » reviendra d’elle-même.`,
+  },
+  news: {
+    mark: 'Du nouveau depuis ton dernier passage',
+    count: (count) => (count > 1 ? `${count} ont du nouveau` : '1 a du nouveau'),
+    below: 'Nouveau depuis ta visite',
+  },
+  group: {
+    write: 'Écrire à plusieurs agents de cette feature',
+    title: (feature) => `Écrire à « ${feature} »`,
+    message: 'Le même message pour chaque agent coché ci-dessous',
+    asks: 'te pose une question : ton message sera sa réponse',
+    whenDone: 'le recevra quand il aura fini',
+    notFromHere: 'on ne peut pas lui écrire d’ici',
+    send: (count) => (count > 1 ? `Envoyer ${count} messages` : 'Envoyer 1 message'),
+  },
+  cloud: {
+    where: 'Dans Claude : menu ⋯ de la session, puis Copier › ID de session',
+    paste: 'Pour lui écrire d’ici, colle son ID de session…',
+    link: 'Relier',
+    write: 'Laisser un message…',
+    writeWhy: 'Le message attend dans le cloud que Claude le lise',
+    unread:
+      'Tourne dans le cloud de Claude. Claude dit quand elle a bougé, mais ne laisse pas lire sa discussion ici.',
+    open: 'La lire dans Claude',
+    openList: 'Voir les sessions cloud dans Claude',
+    mark: 'Dans le cloud de Claude',
+  },
   tile: {
     backToSummary: 'Revenir au résumé',
     followHere: 'Suivre la discussion ici',
@@ -183,7 +235,7 @@ export const fr: Texts = {
     listening: 'Je t’écoute… clique sur le micro quand tu as fini',
     transcribing: 'J’écris ce que tu as dit…',
     write: 'Écrire…',
-    toDesktop: 'Envoyé dans cette même session, dans Claude Desktop',
+    toDesktop: 'Ce que tu écris part dans cette même session, dans Claude Desktop',
     messageFor: (title) => `Message pour ${title}`,
     otherReply: 'Autre réponse proposée',
     takeReply: 'Prendre cette réponse, puis Entrée pour l’envoyer',
@@ -250,6 +302,10 @@ export const fr: Texts = {
     example: 'Par exemple : Wallet',
     create: 'Créer',
     sessionName: 'Nom de la session',
+    add: 'Lancer un agent dans cette feature',
+    only: 'N’afficher que cette feature',
+    all: 'Tout afficher',
+    elsewhere: (count) => (count > 1 ? `${count} autres t’attendent` : '1 autre t’attend'),
   },
 
   start: {
@@ -269,6 +325,7 @@ export const fr: Texts = {
     key: 'Cmd+Entrée',
     starting: 'Lancement…',
     start: (agent) => `Lancer ${agent}`,
+    inFeature: (feature) => `Nouvel agent dans « ${feature} »`,
   },
 
   keys: {
@@ -297,6 +354,8 @@ export const fr: Texts = {
     enlarged: 'Dans une session agrandie',
     previousSession: 'Passer à la session précédente',
     nextSession: 'Passer à la session suivante',
+    later: 'Remettre à plus tard, ou reprendre',
+    queue: 'Envoyer quand l’agent aura fini',
   },
 
   sessions: {
@@ -354,6 +413,7 @@ export const fr: Texts = {
     look: 'Regarde dans le cockpit',
     stuck: 'Un agent est bloqué',
     awaits: 'Un agent t’attend',
+    back: 'Cette session est de retour, comme prévu',
   },
 
   refused: {
@@ -380,6 +440,11 @@ export const fr: Texts = {
     preciseAnswer: 'Claude attend une réponse précise. Agrandis la fenêtre pour lui répondre.',
     billedNote: 'Claude Code est relié à une clé API facturée, pas à ton abonnement.',
     unreadableSettings: 'Le fichier de réglages de Claude Code est illisible : je n’y touche pas.',
+    leaving: 'Ce message est déjà en train de partir.',
+    cloudAddress:
+      'Ce n’est pas l’adresse d’une session cloud. Dans Claude : menu ⋯ de la session, puis Copier › ID de session.',
+    cloudUnsure: 'Claude Code n’a pas dit si le message est parti. Regarde dans Claude avant de le renvoyer.',
+    cloudRefused: (reason) => `Claude n’a pas pris ce message : ${reason}`,
     invalid: 'Demande invalide',
     unknownAction: 'Action inconnue',
     host: 'Hôte refusé',

@@ -24,7 +24,7 @@ export function sameCard(a: Card, b: Card): boolean {
 
 /** Whether a session deserves a window without being asked for. */
 export function isCurrent(session: Session, now: number): boolean {
-  if (session.pinned || session.live || session.terminal) return true;
+  if (session.pinned || session.live || session.terminal || session.later) return true;
   if (session.feature && !session.settled) return true;
   const age = now - session.lastAt;
   return age < (RANK[session.status] === 0 ? PENDING : RECENT);
@@ -55,14 +55,14 @@ export function toCards(sessions: Session[]): Card[] {
 /** A session under it that awaits the user makes the whole await them, even while the others work. */
 function overall({ status }: Session, threads: Session[]): Status {
   if (RANK[status] === 0) return status;
-  if (threads.some((thread) => RANK[thread.status] === 0)) return 'attention';
+  if (threads.some((thread) => RANK[thread.status] === 0 && !thread.later)) return 'attention';
   return status === 'working' || threads.some((thread) => thread.status === 'working') ? 'working' : status;
 }
 
 /** The sessions under another that its window has room for: those that await the user, then those at work. */
 export function foremost(threads: Session[], room: number): Session[] {
   return threads
-    .filter(({ settled }) => !settled)
+    .filter(({ settled, later }) => !settled && !later)
     .toSorted((a, b) => Math.min(RANK[a.status], 2) - Math.min(RANK[b.status], 2))
     .slice(0, room);
 }
@@ -84,8 +84,8 @@ function placeBetween(before?: Session, after?: Session): number | undefined {
   return after && rankOf(after) - APART;
 }
 
-/** Whether the user has something to do there. */
-export const awaitsUser = ({ status }: Card) => RANK[status] === 0;
+/** Whether the user has something to do there, now. */
+export const awaitsUser = ({ session, status }: Card) => RANK[status] === 0 && !session.later;
 
 /** Where a window is shown: its group, and its rank there. */
 export interface Spot {
@@ -94,16 +94,20 @@ export interface Spot {
 }
 
 /** The groups a window goes through by itself, as its agent stops, works and asks. */
-const BY_STATE = ['attention', 'working', 'ready'];
+const BY_STATE = ['attention', 'working', 'cloud', 'ready'];
 
-/** The first that holds a card takes it. Finished ones are shown last. */
+/** The first that holds a card takes it. Those put off and those finished are shown last. */
 const SECTIONS: { name: keyof typeof t.sections; holds: (card: Card) => boolean }[] = [
   { name: 'settled', holds: ({ session }) => session.settled },
+  { name: 'later', holds: ({ session }) => session.later !== undefined },
   { name: 'pinned', holds: ({ session }) => session.pinned },
   { name: 'attention', holds: awaitsUser },
   { name: 'working', holds: ({ status }) => status === 'working' },
+  // Nobody can tell from here whether they are at work.
+  { name: 'cloud', holds: ({ session }) => session.reach === 'cloud' },
   { name: 'ready', holds: () => true },
 ];
+const ASIDE = ['later', 'settled'];
 
 /**
  * Groups of windows in the order they are shown, without the empty ones. A window the user is on stays at the
@@ -117,7 +121,8 @@ export function inSections(cards: Card[], held: ReadonlyMap<string, Spot> = new 
     return spot && BY_STATE.includes(own) && BY_STATE.includes(spot.section) ? spot.section : own;
   };
   const groups = Map.groupBy(cards, sectionOf);
-  return [...SECTIONS.slice(1), ...SECTIONS.slice(0, 1)].flatMap(({ name }) => {
+  const names = SECTIONS.map(({ name }) => name).filter((name) => !ASIDE.includes(name));
+  return [...names, 'later' as const, 'settled' as const].flatMap((name) => {
     const group = groups.get(name)?.toSorted(byPlace);
     return group ? [{ name, title: t.sections[name], cards: atTheirSpots(group, name, held) }] : [];
   });
@@ -149,7 +154,9 @@ export function spotsOf(sections: { name: string; cards: Card[] }[]): Map<string
 export function inFeatures(cards: Card[], features: Feature[]) {
   const names = new Set(features.map(({ name }) => name));
   const featureOf = ({ session }: Card) =>
-    session.feature && !session.settled && names.has(session.feature) ? session.feature : undefined;
+    session.feature && !session.settled && !session.later && names.has(session.feature)
+      ? session.feature
+      : undefined;
   const groups = Map.groupBy(cards, featureOf);
   return {
     groups: features.flatMap((feature) => {
@@ -198,7 +205,7 @@ export const hourOf = (at: number): string => written(at, { timeStyle: 'short' }
 /** « Today », « Yesterday », then « Tuesday, December 22 »: the day something was said, seen from now. */
 export function dayOf(at: number, now: number): string {
   const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
-  if (days <= 0) return t.time.today;
+  if (days === 0) return t.time.today;
   if (days === 1) return t.time.yesterday;
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
   return written(at, {
@@ -305,6 +312,7 @@ export function dropBeside(row: Row, key: string, on: string, side: 'before' | '
   );
   if (row.feature) return { place, feature: row.feature };
   if (row.section === 'settled') return { place, settled: true };
+  if (row.section === 'later') return { place };
   // The groups by state are not chosen: there, a window only changes rank.
   return { place, feature: null, pinned: row.section === 'pinned' };
 }

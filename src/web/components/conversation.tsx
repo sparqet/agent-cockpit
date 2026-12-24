@@ -17,6 +17,7 @@ import type { ChatItem } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { onMessages } from '../lib/cockpit.ts';
 import { prefersStill, useNow } from '../lib/hooks.ts';
+import { rehypeAiry, rehypeLines } from '../lib/reading.ts';
 import { countCalls, foldCalls, hourOf, lastExchange, openedDays } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { t } from '../../shared/texts/index.ts';
@@ -117,7 +118,9 @@ function useWriting(text: string, on: boolean): string {
 
 const PLUGINS = [remarkGfm];
 /** Colours the code that names its language. Guessing one would colour plain output as code. */
-const COLOURS = [rehypeHighlight];
+const AGENT = [rehypeLines, rehypeAiry];
+const AGENT_WHOLE = [...AGENT, rehypeHighlight];
+const USER = [rehypeLines];
 const COMPONENTS: Components = {
   a: ({ href, children }) => (
     <a href={href} target="_blank" rel="noreferrer">
@@ -156,7 +159,7 @@ function ItemView({ item, fresh }: { item: ChatItem; fresh: boolean }) {
       {/* Once the answer is whole: colouring half a block at each word would slow its writing. */}
       <Markdown
         remarkPlugins={PLUGINS}
-        rehypePlugins={text === item.text ? COLOURS : undefined}
+        rehypePlugins={item.role !== 'agent' ? USER : text === item.text ? AGENT_WHOLE : AGENT}
         components={COMPONENTS}
       >
         {text}
@@ -177,11 +180,13 @@ interface Props {
   outgoing: Outgoing[];
   agent: { id: string; name: string };
   working?: Working;
+  /** Until when the user had seen it before this visit, when something came since. */
+  visited?: number;
   /** In a small window: only the last request and what the agent answered since. */
   recent?: boolean;
 }
 
-export function Conversation({ sessionKey, outgoing, agent, working, recent }: Props) {
+export function Conversation({ sessionKey, outgoing, agent, working, visited, recent }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const lastEnd = useRef<string>(undefined);
@@ -285,6 +290,14 @@ export function Conversation({ sessionKey, outgoing, agent, working, recent }: P
         lines.map((entry) => ('calls' in entry ? entry.calls[0]?.at : entry.at)),
         now,
       );
+  // What the agent said since the last visit starts here, unless that is everything.
+  const newFrom =
+    visited === undefined || recent
+      ? -1
+      : lines.findIndex((entry) => {
+          const item = 'calls' in entry ? entry.calls[0] : entry;
+          return item !== undefined && item.role !== 'user' && (item.at ?? 0) > visited;
+        });
   return (
     <div className={`conversation ${recent ? 'is-recent' : ''}`} ref={box} onScroll={onScroll}>
       <div className="column">
@@ -296,6 +309,7 @@ export function Conversation({ sessionKey, outgoing, agent, working, recent }: P
         {lines.map((entry, index) => (
           <Fragment key={entry.id}>
             {days[index] && <p className="day">{days[index]}</p>}
+            {index > 0 && index === newFrom && <p className="new-from">{t.news.below}</p>}
             {'calls' in entry ? (
               <details className="calls">
                 <summary>

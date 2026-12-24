@@ -43,6 +43,19 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
 - **One frame per feature.** Drop a window on another one to put both under a feature, or drag it into a feature,
   or onto **New feature**. Its sessions stay side by side under a large name. Click the name to change it.
   A feature goes away with its last session.
+- **Steer a whole feature.** Its **+** starts an agent already filed in it, its eye shows it alone on the wall,
+  and one message can go to several of its agents: each receives it, those at work once they have finished.
+- **Prepare what comes next.** While an agent works, write the next message and press
+  <kbd>Cmd</kbd>+<kbd>Enter</kbd>: it leaves by itself once the agent has finished. If the agent asks you
+  something first, the message waits. One that could not leave stays there and says why.
+- **Later.** The clock puts a session aside for an hour, until tomorrow, or until another one stops. It leaves
+  **Your turn**, then comes back by itself.
+- **What is new.** A dot marks the windows that moved since you last looked, and a line in the discussion shows
+  where you had stopped reading.
+- **Answers made to be skimmed.** Titles and stressed words stand out, a long block of text is cut between two
+  sentences, and its first sentence is in bold when its author stressed nothing. Not a word is added, removed or
+  moved, and no model is called.
+- **Claude's cloud sessions too.** They have their own group, with their title and when they last moved.
 - **Names you choose.** The pencil renames a session. A Claude session is renamed with Claude's own command, so
   Claude Desktop shows the new name too; it calls no model. Other agents' sessions are renamed in the cockpit.
 - **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.
@@ -189,7 +202,12 @@ the same switch removes it. Suggestions count slightly toward your plan, as in a
   slowly, the cockpit reads the thread every 12 seconds during that time instead of every 45.
 - **Not from the cockpit yet:** stopping a session that runs in Claude Desktop, answering its permission
   requests, and attaching a file or an image to a message. Press **Open in Claude** for these.
-- **Claude cloud sessions** (claude.ai/code) are not listed: Anthropic documents no way to do it.
+- **Claude cloud sessions** (claude.ai/code) show their title and when they last moved, about every five minutes,
+  for the projects you used on this computer in the last two weeks. The cockpit reads them from the list Claude
+  Code itself shows (`claude --teleport`), then closes it without choosing anything. Anthropic documents no way to
+  read their discussion or whether they await you, so the window says so and opens them in Claude. To write to one
+  from the cockpit, paste its session ID once: Claude hands the message over with `claude --cloud`.
+- **Prepared messages** leave only while the cockpit runs.
 - **Voice** needs Claude Code signed in with a Claude subscription, and the microphone permission for the app
   that started the cockpit: your terminal, or Agent Cockpit itself. The words appear when you stop, not while
   you speak, and the first use takes a few seconds: Claude Code starts.
@@ -209,6 +227,7 @@ the same switch removes it. Suggestions count slightly toward your plan, as in a
 | `language` | Dictation language, such as `"fr"`; the system language by default            |
 | `agents`   | Your own agents: `[{ "id": "aider", "name": "Aider", "command": ["aider"] }]` |
 | `capy`     | Command of a Capy MCP server, or `null` to leave Capy out                     |
+| `cloud`    | `false` to leave Claude's cloud sessions out                                  |
 | `updates`  | `false` to stop asking the repository whether a newer commit exists           |
 
 Claude Code dictates in the language it answers in. When you have not chosen one, the cockpit sets it for its
@@ -224,7 +243,7 @@ shown on the wall and stops after ten minutes without use.
 Shortcuts: <kbd>Tab</kbd> ready answer, <kbd>N</kbd> new agent, <kbd>/</kbd> search, <kbd>Esc</kbd> close,
 <kbd>Alt</kbd>+<kbd>M</kbd> microphone, <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> previous and next session,
 <kbd>J</kbd> <kbd>K</kbd> or the arrows from a window to the next, then <kbd>Enter</kbd> to enlarge it,
-<kbd>R</kbd> to write in it, <kbd>P</kbd> to pin it, <kbd>T</kbd> when it is finished, <kbd>?</kbd> all of them. The
+<kbd>R</kbd> to write in it, <kbd>P</kbd> to pin it, <kbd>T</kbd> when it is finished, <kbd>L</kbd> to put it off, <kbd>?</kbd> all of them. The
 settings menu shows the commit the cockpit runs, and the top bar tells when a newer one exists.
 
 ## Privacy and safety

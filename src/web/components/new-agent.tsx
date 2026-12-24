@@ -4,11 +4,14 @@ import { api } from '../lib/api.ts';
 import { useStored } from '../lib/hooks.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { Dialog } from './dialog.tsx';
+import { Dictated } from './dictated.tsx';
 import { t } from '../../shared/texts/index.ts';
 
 interface Props {
   agents: Agent[];
   sessions: Session[];
+  /** The feature the agent joins, when it is started from there. */
+  feature?: string;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
   onClose: () => void;
 }
@@ -23,8 +26,12 @@ function useFolders(sessions: Session[]): string[] {
   }, [sessions]);
 }
 
-export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
-  const folders = useFolders(sessions);
+export function NewAgent({ agents, sessions, feature, attempt, onClose }: Props) {
+  const all = useFolders(sessions);
+  // An agent joins the others where they work.
+  const own = useFolders(sessions.filter((session) => feature !== undefined && session.feature === feature));
+  const folders = [...new Set([...own, ...all])];
+  const voiceKey = sessions.find(({ agent, cwd }) => agent === 'claude' && cwd)?.key;
   // The agent started last time is the one most likely wanted again.
   const [last, setLast] = useStored('last-agent', '');
   const installed = agents.filter((agent) => agent.installed);
@@ -49,11 +56,15 @@ export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
   const start = () => {
     if (!ready || busy || !agent?.installed || !agent.signedIn) return;
     setLast(agentId);
-    void run(() => api.start(agentId, where, prompt));
+    void run(() => api.start(agentId, where, prompt, feature));
   };
 
   return (
-    <Dialog title={t.common.newAgent} onClose={onClose} onSubmit={start}>
+    <Dialog
+      title={feature ? t.start.inFeature(feature) : t.common.newAgent}
+      onClose={onClose}
+      onSubmit={start}
+    >
       <div className="choices">
         {agents.map(({ id, name, installed }) => (
           <button
@@ -120,11 +131,14 @@ export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
           {agent?.takesPrompt ? (
             <label>
               {t.start.request}
-              <textarea
+              <Dictated
                 rows={5}
-                value={prompt}
                 autoFocus
-                onChange={(event) => setPrompt(event.target.value)}
+                voiceKey={voiceKey}
+                owner="new-agent"
+                value={prompt}
+                onText={setPrompt}
+                attempt={attempt}
                 required={places !== undefined}
                 placeholder={places ? t.start.whatToDo(agent.name) : t.start.optional}
               />

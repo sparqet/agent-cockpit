@@ -87,8 +87,7 @@ const DEMOS: Demo[] = [
         '✅ A search takes 0.6 s instead of 2.1 s. The goal is 0.2 s.',
         '⏳ I am rewriting how results are ranked, then I measure again.',
         '',
-        'Most of the time went into reading every product to compare names. An index on the name and the',
-        'category removes that step.',
+        'Most of the time went into reading every product to compare names. An index on the name and the category removes that step, and it weighs only 40 MB for a million products. I tried two others: one on the name alone, which still read half the catalogue, and one on the description, which was slower than no index at all. The new one is built while the shop stays open, in about four minutes.',
         '',
         '| Catalogue | Before | With the index |',
         '| --- | --- | --- |',
@@ -137,8 +136,7 @@ const DEMOS: Demo[] = [
         '✅ The page, its photos and its reviews are done. It is not online.',
         '👉 Look at the page on your phone and tell me if the photos are large enough.',
         '',
-        'The gallery now swipes with one finger and keeps the chosen colour. Reviews load only when they come',
-        'into view, so the page opens in 0.9 s on a slow phone.',
+        'The gallery now swipes with one finger and keeps the chosen colour. Reviews load only when they come into view, so the page opens in 0.9 s on a slow phone.',
       ].join('\n'),
     ],
     end: { recap: 'The page, its photos and its reviews are done. It is not online.' },
@@ -184,8 +182,7 @@ const DEMOS: Demo[] = [
         '✅ The PDF is right for every invoice of last year. It is not sent by e-mail yet.',
         '👉 Choose who signs the e-mail: the shop, or the account manager of the customer.',
         '',
-        'I rendered the 2 300 invoices of last year and compared each total with the accounts: all match.',
-        'Long orders run over several pages, with the total repeated on the last one.',
+        'I rendered the 2 300 invoices of last year and compared each total with the accounts: all match. Long orders run over several pages, with the total repeated on the last one.',
       ].join('\n'),
     ],
     end: {
@@ -273,6 +270,15 @@ writeFileSync(
 running.forEach((session, index) =>
   writeFileSync(join(world.folder('fake/running'), `demo-${index}.json`), JSON.stringify(session)),
 );
+
+writeFileSync(
+  join(world.folder('home/billing/.git'), 'config'),
+  '[remote "origin"]\n\turl = https://example.com/shop/billing.git\n',
+);
+world.inCloud(`
+       Updated  Origin          Session title
+  ❯ 1. 11m ago                  Audit the payment service
+`);
 
 store.close();
 const { startCockpit } = await import('../src/server/main.ts');

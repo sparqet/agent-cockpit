@@ -27,11 +27,23 @@ const Marks = z.object({
   place: z.number().finite().optional(),
   size: Size.nullable().optional(),
   feature: z.string().max(200).nullable().optional(),
+  later: z
+    .union([z.strictObject({ until: z.number().int().positive() }), z.strictObject({ after: z.string() })])
+    .nullable()
+    .optional(),
 });
+const Preparing = Message.extend({ now: z.boolean().default(false) });
+const Address = z.object({ address: z.string().max(500) });
+const Prepared = z.object({ key: z.string(), id: z.string() });
 const Title = z.object({ title: z.string().max(200) });
 const Dictation = z.object({ step: z.enum(['listen', 'heard', 'quiet']), key: z.string().optional() });
 const Renaming = z.object({ from: z.string(), to: z.string().max(200) });
-const Start = z.object({ agent: z.string(), cwd: z.string(), prompt: z.string().max(MAX_MESSAGE) });
+const Start = z.object({
+  agent: z.string(),
+  cwd: z.string(),
+  prompt: z.string().max(MAX_MESSAGE),
+  feature: z.string().max(200).optional(),
+});
 const Enabled = z.object({ enabled: z.boolean() });
 const Language = z.object({ locale: z.enum(LOCALES) });
 const Page = z.object({ before: z.coerce.number().int().positive().optional() });
@@ -83,7 +95,7 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
   app.get('/api/sessions/:key/messages', async (request) => {
     const session = hub.session(Key.parse(request.params).key);
     const source = sources.find((candidate) => candidate.agent === session?.agent);
-    if (!session || !source) return { items: [] };
+    if (!session || !source || session.reach === 'cloud') return { items: [] };
     return (await source.messages(session.id, Page.parse(request.query).before)) ?? { items: [] };
   });
 
@@ -94,6 +106,11 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.put('/api/sessions/:key/title', async (request) => {
     await actions.rename(Key.parse(request.params).key, Title.parse(request.body).title);
+    return { ok: true };
+  });
+
+  app.put('/api/sessions/:key/cloud', (request) => {
+    actions.linkCloud(Key.parse(request.params).key, Address.parse(request.body).address);
     return { ok: true };
   });
 
@@ -113,6 +130,24 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
   app.post('/api/sessions/:key/send', async (request) => ({
     key: await actions.send(Key.parse(request.params).key, Message.parse(request.body).text),
   }));
+
+  app.post('/api/sessions/:key/queue', (request) => {
+    const { text, now } = Preparing.parse(request.body);
+    actions.waits.add(Key.parse(request.params).key, text, now);
+    return { ok: true };
+  });
+
+  app.post('/api/sessions/:key/queue/:id', async (request) => {
+    const { key, id } = Prepared.parse(request.params);
+    await actions.waits.sendNow(key, id);
+    return { key };
+  });
+
+  app.delete('/api/sessions/:key/queue/:id', (request) => {
+    const { key, id } = Prepared.parse(request.params);
+    actions.waits.drop(key, id);
+    return { ok: true };
+  });
 
   app.post('/api/sessions/:key/:action', async (request, reply) => {
     const { key } = Key.parse(request.params);
@@ -137,8 +172,8 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   app.post('/api/agents', async (request) => {
-    const { agent, cwd, prompt } = Start.parse(request.body);
-    return { key: await actions.start(agent, cwd, prompt) };
+    const { agent, cwd, prompt, feature } = Start.parse(request.body);
+    return { key: await actions.start(agent, cwd, prompt, feature) };
   });
 
   app.post('/api/agents/refresh', async () => {

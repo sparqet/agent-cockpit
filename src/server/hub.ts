@@ -1,4 +1,4 @@
-import type { CockpitState, ServerEvent, Session, Size } from '../shared/types.ts';
+import type { CockpitState, Later, Queued, ServerEvent, Session, Size } from '../shared/types.ts';
 import { coalesce } from './lib/schedule.ts';
 import { projectName } from './projects.ts';
 import { sessionKey, type Observed, type Sink } from './sources/source.ts';
@@ -16,16 +16,17 @@ const ANSWERED_AFTER = 20_000;
 /** The clocks of a service and of this computer differ a little. */
 const CLOCKS = 5000;
 
-/** A message that left for a session, and how the session looked then. */
-/** A change to what the user decided about a window. Null takes a size or a feature away. */
+/** A change to what the user decided about a window. Null takes a size, a feature or a delay away. */
 export interface MarksPatch {
   pinned?: boolean;
   settled?: boolean;
   place?: number;
   size?: Size | null;
   feature?: string | null;
+  later?: Later | null;
 }
 
+/** A message that left for a session, and how the session looked then. */
 interface Sent {
   at: number;
   lastAt: number;
@@ -41,6 +42,8 @@ export class Hub implements Sink {
   readonly #terminals = new Map<string, AgentTerminal>();
   readonly #sessions = new Map<string, Session>();
   readonly #listeners = new Set<(event: ServerEvent) => void>();
+  /** Parts of the server that follow the sessions: unlike a page, they do not mean that someone is watching. */
+  readonly #followers = new Set<(event: ServerEvent) => void>();
   readonly #onNeed: (session: Session) => void;
   readonly #schedule = coalesce<'flush'>(120, () => this.#flush());
   readonly #dirty = new Set<string>();
@@ -118,6 +121,11 @@ export class Hub implements Sink {
     return () => this.#listeners.delete(listener);
   }
 
+  follow(follower: (event: ServerEvent) => void): () => void {
+    this.#followers.add(follower);
+    return () => this.#followers.delete(follower);
+  }
+
   setMeta(patch: Partial<Meta>): void {
     this.#meta = { ...this.#meta, ...patch };
     this.#emit({ type: 'meta', meta: this.#meta });
@@ -133,8 +141,34 @@ export class Hub implements Sink {
       size: patch.size === undefined ? current.size : (patch.size ?? undefined),
       feature: patch.feature === undefined ? current.feature : (patch.feature ?? undefined),
       settledAt: patch.settled === undefined ? current.settledAt : patch.settled ? Date.now() : undefined,
+      // Finished is no longer to come back to.
+      later: patch.settled
+        ? undefined
+        : patch.later === undefined
+          ? current.later
+          : (patch.later ?? undefined),
     };
     this.#save(key, marks);
+  }
+
+  /** Ties a cloud session to the id the user gave for it. */
+  setCloudId(key: string, cloudId: string): void {
+    this.#save(key, { ...(this.#marks.get(key) ?? { pinned: false }), cloudId });
+  }
+
+  /** A session that was put off is back. */
+  wake(key: string): void {
+    this.#save(key, { ...(this.#marks.get(key) ?? { pinned: false }), later: { back: Date.now() } });
+  }
+
+  /** The messages prepared for each session that has some. */
+  queues(): Map<string, Queued[]> {
+    return new Map([...this.#marks].flatMap(([key, { queue }]) => (queue ? [[key, queue] as const] : [])));
+  }
+
+  setQueue(key: string, queue: Queued[]): void {
+    const current = this.#marks.get(key) ?? { pinned: false };
+    this.#save(key, { ...current, queue: queue.length > 0 ? queue : undefined });
   }
 
   /** A message just left for a session: it shows as starting until its agent takes the message up. */
@@ -180,6 +214,13 @@ export class Hub implements Sink {
       this.#touch(current);
       terminal.key = key;
       this.#terminals.set(key, terminal);
+      // What the user decided about its window before its agent gave it a name stays decided.
+      const marks = this.#marks.get(current);
+      if (marks) {
+        this.#marks.delete(current);
+        this.#store.removeMarks(current);
+        this.#save(key, { ...marks, ...this.#marks.get(key) });
+      }
       return;
     }
   }
@@ -203,7 +244,7 @@ export class Hub implements Sink {
       this.#sessions.set(key, after);
       sessions.push(after);
       const needs = NEEDS_USER.has(after.status) && before && before.status !== after.status;
-      if (needs && !this.#meta.reading) this.#onNeed(after);
+      if (needs && !this.#meta.reading && !after.later) this.#onNeed(after);
     }
     this.#dirty.clear();
     if (sessions.length > 0 || removed.length > 0) this.#emit({ type: 'sessions', sessions, removed });
@@ -236,7 +277,7 @@ export class Hub implements Sink {
   }
 
   #emit(event: ServerEvent): void {
-    for (const listener of this.#listeners) listener(event);
+    for (const listener of [...this.#followers, ...this.#listeners]) listener(event);
   }
 }
 
@@ -289,6 +330,10 @@ function buildSession(
     settled: false,
     place: marks.place,
     size: marks.size,
+    queue: marks.queue ?? [],
+    later: marks.later?.back === undefined ? marks.later : undefined,
+    back: marks.later?.back,
+    cloudId: marks.cloudId,
   };
   if (terminal) {
     const claudeReady = isClaude && observed?.live === true;

@@ -25,6 +25,31 @@ if (args[0] === 'auth') {
   console.log(readFileSync(join(home, 'auth.json'), 'utf8'));
 } else if (args[0] === 'agents') {
   console.log(`[${readdirSync(running).map((file) => readFileSync(join(running, file), 'utf8'))}]`);
+} else if (args.includes('--cloud')) {
+  // A message left to a cloud session: noted, and answered the way the documentation says.
+  const id = option('--cloud');
+  const message = readFileSync(0, 'utf8');
+  const lost = id.endsWith('gone');
+  if (!lost) appendFileSync(join(home, 'cloud-sent.jsonl'), `${JSON.stringify({ id, message })}\n`);
+  console.log(
+    JSON.stringify(
+      lost ? { ok: false, session_id: id, error: 'Session not found' } : { ok: true, session_id: id },
+    ),
+  );
+} else if (args.includes('--teleport')) {
+  // The list of the cloud sessions of the project git names. It leaves with Escape; any other key is noted.
+  const { stdout } = spawnSync('git', ['config', 'remote.origin.url'], { encoding: 'utf8' });
+  appendFileSync(
+    join(home, 'cloud-lists.jsonl'),
+    `${JSON.stringify({ cwd: process.cwd(), origin: stdout.trim() })}\n`,
+  );
+  const list = join(home, 'cloud.txt');
+  console.log(existsSync(list) ? readFileSync(list, 'utf8') : 'No cloud sessions');
+  process.stdin.setRawMode?.(true);
+  process.stdin.on('data', (data) => {
+    if (data.toString() === '\u001b') process.exit(0);
+    appendFileSync(join(home, 'cloud-keys.txt'), data);
+  });
 } else {
   const sessionId = option('--session-id') ?? option('--resume');
   const file = join(running, `${process.pid}.json`);

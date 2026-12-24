@@ -1,11 +1,13 @@
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Actions } from './actions.ts';
 import { capyCommand } from './agents.ts';
 import { createApp } from './app.ts';
 import { ConfigFile, defaultPaths } from './config.ts';
 import { Hub } from './hub.ts';
-import { notify } from './notifications.ts';
+import { notify, notifyNeed } from './notifications.ts';
 import { CapySource } from './sources/capy/source.ts';
+import { CloudSource } from './sources/claude/cloud.ts';
 import { ClaudeSource } from './sources/claude/source.ts';
 import { CodexSource } from './sources/codex/source.ts';
 import type { Source } from './sources/source.ts';
@@ -14,6 +16,7 @@ import { Terminals } from './terminals.ts';
 import { watchUpdates } from './update.ts';
 import { codeCommit, codeVersion } from './version.ts';
 import { locale } from '../shared/texts/index.ts';
+import type { Session } from '../shared/types.ts';
 import { useOwnLanguage } from './language.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('../../dist', import.meta.url));
@@ -35,7 +38,7 @@ export async function startCockpit(): Promise<Cockpit> {
   useOwnLanguage(config);
   const store = new Store(paths.data);
   const hub = new Hub(store, (session) => {
-    if (config.value.notifications) notify(session);
+    if (config.value.notifications) notifyNeed(session);
   });
   const version = codeVersion();
   hub.setMeta({
@@ -57,12 +60,25 @@ export async function startCockpit(): Promise<Cockpit> {
     command &&
     new CapySource(
       command,
-      () => hub.watched,
+      // A message that waits for Capy to finish needs to know when it does, page open or not.
+      () => hub.watched || [...hub.queues().keys()].some((key) => key.startsWith('capy:')),
       { read: () => store.kept('capy'), write: (value) => store.keep('capy', value) },
       (reachable) => hub.setMeta({ unreachable: reachable ? [] : ['capy'] }),
     );
   if (capy) sources.push(capy);
+  const cloud = config.value.cloud
+    ? new CloudSource({
+        folder: join(paths.data, 'cloud'),
+        sessions: () => hub.state().sessions,
+        isWatched: () => hub.watched,
+        onSession: (id) => claude.hide(id),
+      })
+    : undefined;
+  if (cloud) sources.push(cloud);
 
+  const tell = (session: Session, text: string) => {
+    if (config.value.notifications) notify(session, text);
+  };
   const terminals = new Terminals(
     (terminal) => hub.terminalChanged(terminal),
     (terminal) => {
@@ -71,7 +87,7 @@ export async function startCockpit(): Promise<Cockpit> {
       void actions.refreshAgents();
     },
   );
-  const actions = new Actions({ config, paths, hub, terminals, claude, capy, sources });
+  const actions = new Actions({ config, paths, hub, terminals, claude, capy, cloud, sources, tell });
 
   const app = await createApp({
     port: config.value.port,
@@ -98,7 +114,7 @@ export async function startCockpit(): Promise<Cockpit> {
       stopUpdates?.();
       for (const source of sources) source.stop();
       terminals.closeAll();
-      actions.stopScribe();
+      actions.close();
       await app.close();
       store.close();
     },

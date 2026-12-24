@@ -56,6 +56,8 @@ before(async () => {
     claude,
     capy: capy.source,
     sources: [claude],
+    rests: 200,
+    starts: 0,
   });
   const { token, port } = config.value;
   cookie = `cockpit=${token}`;
@@ -76,7 +78,7 @@ before(async () => {
 
 after(async () => {
   terminals.closeAll();
-  actions.stopScribe();
+  actions.close();
   claude.stop();
   capy.source.stop();
   await app.close();
@@ -85,7 +87,7 @@ after(async () => {
 });
 
 const request = (
-  method: 'GET' | 'POST' | 'PUT' | 'PATCH',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   url: string,
   body?: object,
   headers: object = {},
@@ -155,6 +157,48 @@ test('says when a message did not leave Claude Desktop', async () => {
     assert.equal(code, 409);
     assert.match(error ?? '', message);
   }
+});
+
+test('a message prepared for a session at work leaves when it has finished, or when asked', async () => {
+  const url = `/api/sessions/claude:${DESKTOP}/queue`;
+  const queue = () => session(`claude:${DESKTOP}`).queue ?? [];
+  world.desktopAnswers('sent');
+  world.elsewhere(DESKTOP, 'busy');
+  await claude.liveStatus(DESKTOP);
+  await until(() => session(`claude:${DESKTOP}`).status === 'working');
+  assert.equal((await request('POST', url, { text: '  ' })).statusCode, 409);
+  assert.equal((await request('POST', url, { text: 'Then the tests' })).statusCode, 200);
+  assert.equal((await request('POST', url, { text: 'Never mind' })).statusCode, 200);
+  await until(() => queue().length === 2);
+  assert.equal((await request('DELETE', `${url}/${queue()[1]?.id}`)).statusCode, 200);
+  await until(() => queue().length === 1);
+  assert.equal((await request('POST', `${url}/${queue()[0]?.id}`)).statusCode, 200);
+  await until(() => queue().length === 0);
+  assert.equal(world.typedInDesktop().text, 'Then the tests');
+});
+
+test('writes to a cloud session once its id is known, and says it cannot be read', async () => {
+  const lastAt = Date.now();
+  const seen = { agent: 'claude', id: 'cloud-1', title: 'Audit', status: 'unknown', reach: 'cloud' } as const;
+  hub.upsert({ ...seen, live: true, lastAt, canOpen: true });
+  const url = '/api/sessions/claude:cloud-1';
+  await until(() => hub.session('claude:cloud-1') !== undefined);
+  assert.deepEqual((await request('GET', `${url}/messages`)).json(), { items: [] });
+  assert.equal((await act('cloud-1', 'send', { text: 'Go on' })).code, 409);
+  assert.equal((await request('PUT', `${url}/cloud`, { address: 'nowhere' })).statusCode, 409);
+  const address = 'https://claude.ai/code/session_01AbCdEfGh';
+  assert.equal((await request('PUT', `${url}/cloud`, { address })).statusCode, 200);
+  await until(() => hub.session('claude:cloud-1')?.cloudId !== undefined);
+  assert.deepEqual(await act('cloud-1', 'send', { text: 'Go on' }), { code: 200, key: 'claude:cloud-1' });
+  assert.deepEqual(JSON.parse(world.cloud('sent.jsonl')[0] ?? ''), {
+    id: 'session_01AbCdEfGh',
+    message: 'Go on',
+  });
+  await act('cloud-1', 'open');
+  assert.ok(world.opened().endsWith(address));
+  // Nobody can tell when it finishes: nothing is prepared for it.
+  assert.equal((await request('POST', `${url}/queue`, { text: 'Later' })).statusCode, 409);
+  hub.remove('claude:cloud-1');
 });
 
 test('resumes a free session itself, then types into it', async () => {
@@ -335,9 +379,22 @@ test('starts a Capy thread in one of its projects, with a request', async () => 
     agent: 'capy',
     cwd: 'project_1',
     prompt: 'Add a page',
+    feature: 'Pages',
   });
   assert.equal(started.json<{ key: string }>().key, 'capy:jam_09');
   assert.deepEqual(capy.calls().at(-1), ['capy_new', { project: 'project_1', text: 'Add a page' }]);
+  // Its window comes later, already under the feature.
+  assert.ok(hub.state().features.some(({ name }) => name === 'Pages'));
+  hub.upsert({
+    agent: 'capy',
+    id: 'jam_09',
+    title: 'New one',
+    status: 'working',
+    reach: 'direct',
+    live: true,
+    lastAt: Date.now(),
+  });
+  await until(() => hub.session('capy:jam_09')?.feature === 'Pages');
 });
 
 test('shows a session as starting once a message left for it, until its agent takes it up', (t) => {

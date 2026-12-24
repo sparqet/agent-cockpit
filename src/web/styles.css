@@ -504,6 +504,10 @@ kbd {
   --state: var(--done);
 }
 
+.is-unknown {
+  --state: var(--idle);
+}
+
 .logo {
   flex: none;
   color: var(--soft);
@@ -1320,10 +1324,65 @@ kbd {
   text-align: center;
 }
 
+/* What an agent wrote is made to be skimmed: titles and stressed words first, the rest a tone below. */
+
+.message.agent {
+  color: color-mix(in srgb, var(--text) 84%, var(--bg));
+}
+
+.message strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
 .message h1,
 .message h2,
-.message h3 {
-  font-size: 15px;
+.message h3,
+.message h4 {
+  color: var(--working);
+  font-size: 1.1em;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.message h1 {
+  font-size: 1.35em;
+}
+
+.message h2 {
+  font-size: 1.22em;
+}
+
+.message > * + h1,
+.message > * + h2,
+.message > * + h3,
+.message > * + h4 {
+  margin-top: 1.4em;
+}
+
+.message li + li,
+.message li > ul,
+.message li > ol {
+  margin-top: 0.35em;
+}
+
+.message li::marker {
+  color: var(--working);
+}
+
+.message blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--line);
+  color: var(--soft);
+}
+
+.message hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.message th {
+  color: var(--text);
 }
 
 .message ul,
@@ -2376,4 +2435,237 @@ kbd {
 
 .tile.is-cursor .tile-tools {
   display: flex;
+}
+
+/* What happened since the user last looked */
+
+.new-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.count.is-new {
+  color: var(--soft);
+}
+
+.new-from {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 8px;
+  color: var(--working);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.new-from::before,
+.new-from::after {
+  flex: 1;
+  height: 1px;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  content: '';
+}
+
+/* The messages prepared for a session, above its message box */
+
+.queue {
+  flex: none;
+  max-height: 118px;
+  padding: 5px 7px 3px 12px;
+  border-top: 1px solid var(--line);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.queue li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: var(--soft);
+  font-size: 12px;
+}
+
+.queue li > svg {
+  flex: none;
+}
+
+.queue li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue small {
+  display: block;
+  white-space: normal;
+}
+
+.queue .is-refused {
+  color: var(--error);
+}
+
+.queue .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.focus main .queue {
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+/* A session put off: when it comes back */
+
+.comes-back {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 3px 0;
+  color: var(--soft);
+  font-size: 12px;
+}
+
+.comes-back .link {
+  flex: none;
+}
+
+.choices small {
+  color: var(--faint);
+}
+
+.later-after h2 {
+  margin-bottom: 6px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.later-after button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 7px;
+  text-align: left;
+}
+
+.later-after button:hover,
+.later-after button:focus-visible {
+  background: var(--raised);
+}
+
+.later-after span,
+.recipients span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A session in the cloud */
+
+.cloud-note {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+  margin-top: 6px;
+  color: var(--soft);
+}
+
+.composer input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 12.5px;
+}
+
+.composer input::placeholder {
+  color: var(--faint);
+}
+
+.composer .soft {
+  height: 26px;
+}
+
+/* A feature as a place to steer from */
+
+.feature-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 2px;
+}
+
+.feature-tools .soft {
+  height: 26px;
+  margin-right: 4px;
+  font-size: 12px;
+}
+
+.feature.is-alone {
+  flex: 1 1 100%;
+  max-width: none;
+}
+
+.recipients {
+  display: grid;
+  gap: 2px;
+}
+
+.dialog .recipients label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 7px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.dialog .recipients label:hover {
+  background: var(--raised);
+}
+
+.recipients small {
+  flex: none;
+  margin-left: auto;
+  color: var(--faint);
+}
+
+.dialog .recipients .is-out {
+  color: var(--faint);
+  cursor: default;
+}
+
+.dictated {
+  position: relative;
+  display: grid;
+}
+
+.dialog .dictated textarea {
+  padding-right: 40px;
+}
+
+.dictated .mic {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+}
+
+.dictated .mic.on {
+  background: var(--error);
+  color: #fff;
+  animation: breathe 1.4s ease-in-out infinite;
 }

@@ -2,6 +2,7 @@ import {
   ArrowRight,
   Check,
   ChevronRight,
+  Clock3,
   ExternalLink,
   GitBranch,
   GitPullRequest,
@@ -16,12 +17,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { prefersStill, useFocusBack, useStored } from '../lib/hooks.ts';
+import { isNew, markSeen, useSeen } from '../lib/seen.ts';
 import { useLeaving } from '../lib/leaving.ts';
 import { countAgents, latestAgents } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, isStale, useCardRequest } from './card.tsx';
 import { Rail, type RailGroup } from './rail.tsx';
 import { Answers, hasAnswers } from './choices.tsx';
+import { CloudNote } from './cloud.tsx';
 import { Composer } from './composer.tsx';
 import { ConfirmButton } from './confirm-button.tsx';
 import { Conversation, type Outgoing } from './conversation.tsx';
@@ -63,6 +66,8 @@ interface Props {
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
   /** Puts the session with the finished ones, or back with the others. */
   onSettle: (session: Session) => void;
+  /** Asks when to come back to the session, or takes back one that is put off. */
+  onLater: (session: Session) => void;
   onClose: () => void;
 }
 
@@ -101,7 +106,12 @@ export function Focus(props: Props) {
   const { session, threads, opener, nameOf, withCard, origin, instant, rail, review, others } = props;
   const opened = threads.filter(({ agent }) => agent === session.agent);
   const given = threads.filter(({ agent }) => agent !== session.agent);
-  const { onNext, onOpen, onSwitch, attempt, onSettle, onClose } = props;
+  const { onNext, onOpen, onSwitch, attempt, onSettle, onLater, onClose } = props;
+  // Until when it was seen before this visit: what came after is marked, as long as it stays open.
+  const seenUntil = useSeen();
+  const [visited] = useState(() => (isNew(session) ? seenUntil(session.key) : undefined));
+  useEffect(() => markSeen(session), [session]);
+  const inCloud = session.reach === 'cloud';
   useFocusBack();
   const [listed, setListed] = useStored('rail', true);
   const agentName = nameOf(session.agent);
@@ -199,7 +209,7 @@ export function Focus(props: Props) {
             size={20}
             thinking={session.status === 'working' || departing}
           />
-          <StatusIcon status={session.status} />
+          <StatusIcon status={session.status} cloud={inCloud} />
           <SessionTitle
             session={session}
             as="h1"
@@ -222,7 +232,7 @@ export function Focus(props: Props) {
               ))}
             </nav>
           )}
-          {session.canOpen && (
+          {session.canOpen && !inCloud && (
             <button className="soft" onClick={() => void attempt(() => api.act(session.key, 'open'))}>
               <ExternalLink size={14} /> {t.focus.openInClaude}
             </button>
@@ -236,6 +246,13 @@ export function Focus(props: Props) {
               <Power size={14} /> {t.focus.stop}
             </ConfirmButton>
           )}
+          <button
+            className={`icon ${session.later ? 'on' : ''}`}
+            title={session.later ? t.later.takeBack : t.later.putOff}
+            onClick={() => onLater(session)}
+          >
+            <Clock3 size={15} />
+          </button>
           <button
             className="soft"
             onClick={() => {
@@ -307,13 +324,27 @@ export function Focus(props: Props) {
                     </div>
                   </div>
                 )}
-                <Conversation
-                  key={session.key}
-                  sessionKey={session.key}
-                  outgoing={outgoing}
-                  agent={{ id: session.agent, name: agentName }}
-                  working={working}
-                />
+                {inCloud ? (
+                  <div className="conversation">
+                    <div className="column">
+                      <CloudNote session={session} attempt={attempt} />
+                      {outgoing.map(({ at, text }) => (
+                        <div key={at} className="message user">
+                          {text}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <Conversation
+                    key={session.key}
+                    sessionKey={session.key}
+                    outgoing={outgoing}
+                    agent={{ id: session.agent, name: agentName }}
+                    working={working}
+                    visited={visited}
+                  />
+                )}
                 <div className="column">
                   {!(unfolded && summed) && hasAnswers(session) && (
                     <div className="focus-answers">
@@ -327,6 +358,7 @@ export function Focus(props: Props) {
                     onSending={sending}
                     onUnsent={unsent}
                     onSent={sent}
+                    onQueued={sent}
                     autoFocus
                   />
                   <Whereabouts session={session} attempt={attempt} />

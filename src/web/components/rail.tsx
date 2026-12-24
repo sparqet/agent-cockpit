@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { isNew, useSeen } from '../lib/seen.ts';
 import type { Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { StatusIcon } from './status.tsx';
@@ -23,6 +24,7 @@ let scrolled = 0;
 
 /** The wall as a list, beside an enlarged session: one click goes to another. */
 export function Rail({ groups, current, nameOf, onOpen }: Props) {
+  useSeen();
   const list = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (!list.current) return;
@@ -46,7 +48,7 @@ export function Rail({ groups, current, nameOf, onOpen }: Props) {
               title={session.title}
               onClick={() => session.key !== current && onOpen(session.key)}
             >
-              <StatusIcon status={status} />
+              <StatusIcon status={status} cloud={session.reach === 'cloud'} />
               <AgentLogo
                 id={session.agent}
                 name={nameOf(session.agent)}
@@ -54,6 +56,7 @@ export function Rail({ groups, current, nameOf, onOpen }: Props) {
                 thinking={status === 'working'}
               />
               <span>{session.title}</span>
+              {session.key !== current && isNew(session) && <i className="new-dot" title={t.news.mark} />}
             </button>
           ))}
         </div>

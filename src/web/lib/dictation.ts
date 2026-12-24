@@ -4,8 +4,8 @@ import { api } from './api.ts';
 /** `starting` until Claude Code hears, `writing` while its last words arrive. */
 type Phase = 'starting' | 'listening' | 'writing';
 
-/** There is one microphone: the session it listens for, and how far it got. */
-let current: { key: string; phase: Phase } | undefined;
+/** There is one microphone: the box it writes in, and how far it got. */
+let current: { owner: string; phase: Phase } | undefined;
 const readers = new Set<() => void>();
 
 function set(next: typeof current): void {
@@ -18,18 +18,20 @@ function watch(reader: () => void): () => void {
   return () => readers.delete(reader);
 }
 
-/** The microphone seen from one session: its phase there, or that another session has it. */
-export function useDictation(key: string): Phase | 'elsewhere' | undefined {
-  return useSyncExternalStore(watch, () => (current && current.key !== key ? 'elsewhere' : current?.phase));
+/** The microphone seen from one box: its phase there, or that another box has it. */
+export function useDictation(owner: string): Phase | 'elsewhere' | undefined {
+  return useSyncExternalStore(watch, () =>
+    current && current.owner !== owner ? 'elsewhere' : current?.phase,
+  );
 }
 
-/** Turns the microphone on for a session. Fails with what Claude Code answered. */
-export async function listen(key: string): Promise<void> {
+/** Turns the microphone on for a box, with the dictation of a session. Fails with what Claude Code answered. */
+export async function listen(key: string, owner: string): Promise<void> {
   if (current) return;
-  set({ key, phase: 'starting' });
+  set({ owner, phase: 'starting' });
   try {
     await api.dictation('listen', key);
-    set({ key, phase: 'listening' });
+    set({ owner, phase: 'listening' });
   } catch (failure) {
     set(undefined);
     throw failure;
@@ -39,7 +41,7 @@ export async function listen(key: string): Promise<void> {
 /** Turns the microphone off. Resolves to what was said. */
 export async function heard(): Promise<string> {
   if (current?.phase !== 'listening') return '';
-  set({ key: current.key, phase: 'writing' });
+  set({ owner: current.owner, phase: 'writing' });
   try {
     return (await api.dictation('heard')).text;
   } finally {

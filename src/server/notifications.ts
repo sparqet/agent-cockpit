@@ -9,8 +9,12 @@ const SCRIPT = [
 ];
 
 /** Tells the user, through macOS, that a session needs them. */
-export function notify(session: Session): void {
+export function notifyNeed(session: Session): void {
   const text = session.ask ?? session.headline ?? t.notification.look;
-  const title = session.status === 'error' ? t.notification.stuck : t.notification.awaits;
+  notify(session, text, session.status === 'error' ? t.notification.stuck : t.notification.awaits);
+}
+
+/** Tells the user, through macOS, something about a session. */
+export function notify(session: Session, text: string, title = 'Agent Cockpit'): void {
   void run('osascript', [...SCRIPT.flatMap((line) => ['-e', line]), text, title, session.title]);
 }

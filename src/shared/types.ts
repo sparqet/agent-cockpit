@@ -28,6 +28,22 @@ export interface Choice {
   message: string;
 }
 
+/** A message the user prepared for when the agent has finished. */
+export interface Queued {
+  id: string;
+  text: string;
+  /** Set while it leaves. */
+  left?: boolean;
+  /** Why it did not leave: it stays until the user decides. */
+  refused?: string;
+}
+
+/** When a session the user put off comes back: at a time, or once another session has finished. */
+export interface Later {
+  until?: number;
+  after?: string;
+}
+
 export interface Lead {
   key: string;
   at: number;
@@ -41,9 +57,10 @@ export interface Lead {
  * - desktop: typed into Claude Desktop, which knows the session
  * - remote: sent through the agent's own service
  * - terminal: only by typing in the agent's terminal
+ * - cloud: through Claude's servers, once the user gave its address; nothing of it can be read
  * - none: not from here
  */
-export type Reach = 'direct' | 'resume' | 'desktop' | 'remote' | 'terminal' | 'none';
+export type Reach = 'direct' | 'resume' | 'desktop' | 'remote' | 'cloud' | 'terminal' | 'none';
 
 export interface Session {
   key: string;
@@ -101,6 +118,14 @@ export interface Session {
   size?: Size;
   /** When a message left the cockpit for it, as long as its agent has not shown that it took it up. */
   sent?: number;
+  /** Messages that leave by themselves, one after the other, each time the agent has finished. */
+  queue: Queued[];
+  /** Id of a cloud session, once the user gave it: Claude lists those sessions without it. */
+  cloudId?: string;
+  /** Set while the user has put it off. */
+  later?: Later;
+  /** When it came back after it was put off. */
+  back?: number;
 }
 
 /** The sizes a window can take on the wall. */

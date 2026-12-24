@@ -56,6 +56,18 @@ export function fakeWorld() {
     elsewhere: (sessionId: string, status: string) => {
       writeFileSync(join(folder('fake/running'), 'other.json'), JSON.stringify({ sessionId, status }));
     },
+    /** What Claude Code lists of the cloud, for every project. */
+    inCloud: (list: string) => writeFileSync(join(folder('fake'), 'cloud.txt'), list),
+    /** Lines the stand-in noted about the cloud: the lists it showed, the messages it took, the keys it got. */
+    cloud: (what: 'lists.jsonl' | 'sent.jsonl' | 'keys.txt') => {
+      try {
+        return readFileSync(join(root, 'fake', `cloud-${what}`), 'utf8')
+          .trim()
+          .split('\n');
+      } catch {
+        return [];
+      }
+    },
     /** Declares a session that Claude Desktop knows. */
     inDesktop: (sessionId: string, appId: string, title = 'In Desktop', openedBy?: string) => {
       const file = join(folder('desktop/claude-code-sessions/account'), `${appId}.json`);

@@ -89,6 +89,8 @@ export const en = {
     attention: 'Your turn',
     working: 'At work',
     ready: 'At rest',
+    later: 'Later',
+    cloud: 'In the cloud',
   },
 
   status: {
@@ -100,6 +102,56 @@ export const en = {
     unknown: 'Unknown',
   },
 
+  queue: {
+    title: 'Messages prepared',
+    add: 'Send once it has finished (Cmd+Enter)',
+    edit: 'Take back in the box',
+    now: 'Send now',
+    retry: 'Send again',
+    drop: 'Remove',
+    cutShort:
+      'The cockpit stopped while this message was leaving. Check whether it arrived before sending it again.',
+  },
+  later: {
+    title: (title: string) => `Put “${title}” off`,
+    putOff: 'Later: put it off (L)',
+    takeBack: 'Take it back now',
+    hour: 'In an hour',
+    evening: 'This evening',
+    tomorrow: 'Tomorrow morning',
+    whenStops: 'When one of these stops',
+    after: (title: string) => `Back when “${title}” stops`,
+    today: (hour: string) => `Back at ${hour}`,
+    tomorrowAt: (hour: string) => `Back tomorrow at ${hour}`,
+    on: (day: string, hour: string) => `Back on ${day} at ${hour}`,
+    done: (title: string) => `“${title}” will come back by itself.`,
+  },
+  news: {
+    mark: 'New since you last looked',
+    count: (count: number) => (count > 1 ? `${count} have something new` : '1 has something new'),
+    below: 'New since your last visit',
+  },
+  group: {
+    write: 'Write to several agents of this feature',
+    title: (feature: string) => `Write to “${feature}”`,
+    message: 'The same message for each agent chosen below',
+    asks: 'asks you something: your message will be its answer',
+    whenDone: 'gets it once it has finished',
+    notFromHere: 'cannot be written to from here',
+    send: (count: number) => (count > 1 ? `Send ${count} messages` : 'Send 1 message'),
+  },
+  cloud: {
+    where: 'In Claude: the ⋯ menu of the session, then Copy › Session ID',
+    paste: 'To write here, paste its session ID…',
+    link: 'Link',
+    write: 'Leave a message…',
+    writeWhy: 'The message waits in the cloud until Claude reads it',
+    unread:
+      'Runs in Claude’s cloud. Claude tells when it last moved, but does not let its discussion be read here.',
+    open: 'Read it in Claude',
+    openList: 'See the cloud sessions in Claude',
+    mark: 'In Claude’s cloud',
+  },
   tile: {
     backToSummary: 'Back to the summary',
     followHere: 'Follow the discussion here',
@@ -183,7 +235,7 @@ export const en = {
     listening: 'I am listening… click the microphone when you are done',
     transcribing: 'Writing what you said…',
     write: 'Write…',
-    toDesktop: 'Sent in this same session, in Claude Desktop',
+    toDesktop: 'What you write goes to this same session, in Claude Desktop',
     messageFor: (title: string) => `Message for ${title}`,
     otherReply: 'Another suggested answer',
     takeReply: 'Take this answer, then Enter to send it',
@@ -250,6 +302,10 @@ export const en = {
     example: 'For example: Wallet',
     create: 'Create',
     sessionName: 'Name of the session',
+    add: 'Start an agent in this feature',
+    only: 'Show this feature alone',
+    all: 'Show everything',
+    elsewhere: (count: number) => (count > 1 ? `${count} others await you` : '1 other awaits you'),
   },
 
   start: {
@@ -269,6 +325,7 @@ export const en = {
     key: 'Cmd+Enter',
     starting: 'Starting…',
     start: (agent: string) => `Start ${agent}`,
+    inFeature: (feature: string) => `New agent in “${feature}”`,
   },
 
   keys: {
@@ -297,6 +354,8 @@ export const en = {
     enlarged: 'In an enlarged session',
     previousSession: 'Go to the previous session',
     nextSession: 'Go to the next session',
+    later: 'Put off, or take back',
+    queue: 'Send once the agent has finished',
   },
 
   /** What the server says of the sessions it reads. */
@@ -355,6 +414,7 @@ export const en = {
     look: 'Have a look in the cockpit',
     stuck: 'An agent is stuck',
     awaits: 'An agent awaits you',
+    back: 'This session is back, as you asked',
   },
 
   /** Why something asked for was not done. */
@@ -382,6 +442,11 @@ export const en = {
     preciseAnswer: 'Claude awaits a precise answer. Enlarge the window to give it.',
     billedNote: 'Claude Code is tied to a billed API key, not to your subscription.',
     unreadableSettings: 'The settings file of Claude Code cannot be read: it is left as it is.',
+    leaving: 'This message is already leaving.',
+    cloudAddress:
+      'This is not the address of a cloud session. In Claude: the ⋯ menu of the session, then Copy › Session ID.',
+    cloudUnsure: 'Claude Code did not say whether the message left. Look in Claude before you send it again.',
+    cloudRefused: (reason: string) => `Claude did not take this message: ${reason}`,
     invalid: 'Invalid request',
     unknownAction: 'Unknown action',
     host: 'Host refused',

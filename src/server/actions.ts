@@ -11,10 +11,12 @@ import { run } from './lib/run.ts';
 import { asObject, asString } from './lib/values.ts';
 import type { CapySource } from './sources/capy/source.ts';
 import { sessionKey } from './sources/source.ts';
+import { cloudIdIn, cloudLink, sendToCloud, type CloudSource } from './sources/claude/cloud.ts';
 import type { ClaudeSource } from './sources/claude/source.ts';
 import { desktopLink, typeInDesktop } from './sources/claude/type-in-desktop.ts';
 import { oneLine } from './lib/redact.ts';
 import { Scribe } from './scribe.ts';
+import { Waits } from './waits.ts';
 import { REMOTE_CONTROL, type AgentTerminal, type Terminals } from './terminals.ts';
 import { speak, t, type Locale } from '../shared/texts/index.ts';
 import { systemLanguages } from './language.ts';
@@ -44,8 +46,11 @@ export class Actions {
   readonly #terminals: Terminals;
   readonly #claude: ClaudeSource;
   readonly #capy?: CapySource;
+  readonly #cloud?: CloudSource;
   readonly #sources: Source[];
   readonly #scribe: Scribe;
+  /** The messages that leave by themselves, and the sessions put off. */
+  readonly waits: Waits;
 
   constructor(deps: {
     config: ConfigFile;
@@ -54,8 +59,14 @@ export class Actions {
     terminals: Terminals;
     claude: ClaudeSource;
     capy?: CapySource;
+    cloud?: CloudSource;
     /** Everything that reports sessions, to have them told again in another language. */
     sources: Source[];
+    /** Tells the user, wherever they are, something about a session. */
+    tell?: (session: Session, text: string) => void;
+    /** How long an agent rests before what waits for it goes on, and how long the cockpit takes to know. */
+    rests?: number;
+    starts?: number;
   }) {
     this.#config = deps.config;
     this.#paths = deps.paths;
@@ -63,7 +74,19 @@ export class Actions {
     this.#terminals = deps.terminals;
     this.#claude = deps.claude;
     this.#capy = deps.capy;
+    this.#cloud = deps.cloud;
     this.#sources = deps.sources;
+    this.waits = new Waits({
+      hub: deps.hub,
+      send: (key, text) => this.#send(key, text),
+      isFree: async ({ agent, id }) => {
+        const status = agent === 'claude' ? await this.#claude.liveStatus(id) : undefined;
+        return status !== 'busy' && status !== 'waiting';
+      },
+      tell: deps.tell,
+      rests: deps.rests,
+      starts: deps.starts,
+    });
     this.#scribe = new Scribe({
       folder: join(deps.paths.data, 'scribe'),
       newId: randomUUID,
@@ -103,8 +126,16 @@ export class Actions {
     this.#hub.setMeta({ agents: agents.sort((a, b) => Number(b.installed) - Number(a.installed)) });
   }
 
-  /** Starts a new agent in a folder. Returns the key of its window. */
-  async start(agent: string, cwd: string, prompt: string): Promise<string> {
+  /** Starts a new agent in a folder, under a feature if one is named. Returns the key of its window. */
+  async start(agent: string, cwd: string, prompt: string, feature?: string): Promise<string> {
+    // Made sure of first: an agent that started must not be told of as one that did not.
+    if (feature !== undefined) featureName(feature);
+    const key = await this.#start(agent, cwd, prompt);
+    if (feature !== undefined) this.#file(key, feature);
+    return key;
+  }
+
+  async #start(agent: string, cwd: string, prompt: string): Promise<string> {
     const text = prompt.trim();
     if (agent === this.#capy?.agent) {
       if (!text) throw new Refusal(t.capy.needsRequest);
@@ -136,10 +167,18 @@ export class Actions {
     return terminal.key;
   }
 
-  /** Sends a message. Returns the key of the window where the answer appears. */
+  /** Sends a message of the user. Returns the key of the window where the answer appears. */
   async send(key: string, text: string): Promise<string> {
+    const target = await this.#send(key, text);
+    // Writing to a session that was put off is coming back to it.
+    if (this.#hub.session(key)?.later) this.#hub.mark(key, { later: null });
+    return target;
+  }
+
+  async #send(key: string, text: string): Promise<string> {
     const target = await this.#deliver(key, text);
-    this.#hub.sent(target);
+    // Nothing tells when a cloud session takes a message up.
+    if (this.#hub.session(target)?.reach !== 'cloud') this.#hub.sent(target);
     return target;
   }
 
@@ -149,6 +188,10 @@ export class Actions {
     if (!message) throw new Refusal(t.refused.emptyMessage);
     if (session.reach === 'remote' && this.#capy) {
       await this.#capy.send(session.id, message);
+      return key;
+    }
+    if (session.reach === 'cloud') {
+      await this.#leaveInCloud(session, message);
       return key;
     }
     if (session.reach === 'direct') {
@@ -209,6 +252,22 @@ export class Actions {
     await this.#scribe.listen([...new Set(folders)].slice(0, TRUSTED_FOLDERS));
   }
 
+  /** Remembers which cloud session a window stands for, from its id or its address. */
+  linkCloud(key: string, address: string): void {
+    const id = cloudIdIn(address);
+    if (this.#session(key).reach !== 'cloud' || !id) throw new Refusal(t.refused.cloudAddress);
+    this.#hub.setCloudId(key, id);
+  }
+
+  async #leaveInCloud({ cloudId }: Session, message: string): Promise<void> {
+    if (!cloudId) throw new Refusal(t.refused.cloudAddress);
+    await this.#requireSubscription();
+    const { error, unsure } = await sendToCloud(cloudId, message);
+    if (unsure) throw new Refusal(t.refused.cloudUnsure);
+    if (error !== undefined) throw new Refusal(t.refused.cloudRefused(oneLine(error, 300)));
+    this.#cloud?.refresh();
+  }
+
   /** Turns the microphone off and gives what was said. */
   heard(): Promise<string> {
     return this.#scribe.heard();
@@ -219,7 +278,9 @@ export class Actions {
     await this.#scribe.quiet();
   }
 
-  stopScribe(): void {
+  /** Ends what goes on by itself, before the cockpit stops. */
+  close(): void {
+    this.waits.stop();
     this.#scribe.stop();
   }
 
@@ -256,6 +317,11 @@ export class Actions {
   async open(key: string): Promise<void> {
     const session = this.#session(key);
     if (!session.canOpen) throw new Refusal(t.refused.cannotOpen);
+    if (session.reach === 'cloud') {
+      const { ok } = await run('open', [cloudLink(session.cloudId)]);
+      if (!ok) throw new Refusal(t.refused.cannotOpen);
+      return;
+    }
     const terminal = this.#terminals.forKey(key);
     if (terminal && !terminal.shared) await this.#release(session, terminal);
     const appId = this.#claude.desktopId(session.id);
@@ -297,8 +363,13 @@ export class Actions {
   mark(key: string, patch: MarksPatch): void {
     if (patch.feature === undefined) return this.#hub.mark(key, patch);
     this.#session(key);
-    const feature = patch.feature === null ? null : this.#featureNamed(patch.feature);
-    this.#hub.mark(key, { ...patch, feature });
+    const { feature, ...others } = patch;
+    this.#hub.mark(key, others);
+    this.#file(key, feature);
+  }
+
+  #file(key: string, feature: string | null): void {
+    this.#hub.mark(key, { feature: feature === null ? null : this.#featureNamed(feature) });
     this.#keepUsedFeatures();
   }
 

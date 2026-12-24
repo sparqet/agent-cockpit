@@ -24,12 +24,14 @@ function groups(): { title: string; keys: [string[], string][] }[] {
         [['R'], keys.write],
         [['P'], keys.pin],
         [['T'], keys.putAway],
+        [['L'], keys.later],
       ],
     },
     {
       title: keys.box,
       keys: [
         [[keys.enter], keys.send],
+        [['Cmd', keys.enter], keys.queue],
         [[keys.shift, keys.enter], keys.newLine],
         [['Tab'], keys.takeReply],
         [['↑'], keys.recall],

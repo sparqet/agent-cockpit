@@ -1,14 +1,26 @@
-import { AlignLeft, Check, FolderPlus, Maximize2, MessagesSquare, Pencil, Pin, Undo2 } from 'lucide-react';
+import {
+  AlignLeft,
+  Check,
+  Clock3,
+  FolderPlus,
+  Maximize2,
+  MessagesSquare,
+  Pencil,
+  Pin,
+  Undo2,
+} from 'lucide-react';
 import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import type { Session, Size } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { useLeaving } from '../lib/leaving.ts';
 import { useLive } from '../lib/live.ts';
+import { isNew, markSeen, useSeen } from '../lib/seen.ts';
 import { movingKey, setMoving, type Side } from '../lib/moving.ts';
 import { exactTime, foremost, sameCard, type Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, useCardRequest } from './card.tsx';
 import { Answers, hasAnswers } from './choices.tsx';
+import { CloudNote } from './cloud.tsx';
 import { Composer } from './composer.tsx';
 import { Conversation, type Outgoing } from './conversation.tsx';
 import { Grip } from './grip.tsx';
@@ -23,6 +35,8 @@ const MAX_THREADS = 4;
 /** From these sizes on, a window has room for the discussion as well as the summary: beside it, or under it. */
 const BESIDE = { columns: 2, height: 260 };
 const UNDER = 460;
+/** How long the pointer rests on a window before what it shows counts as seen. */
+const READ_AFTER = 900;
 /** A window that turns to its discussion keeps at least this height. */
 const LIVE_HEIGHT = 240;
 
@@ -44,6 +58,10 @@ interface Props {
   onFile: (session: Session) => void;
   /** Puts the session with the finished ones, or back with the others. */
   onSettle: (session: Session) => void;
+  /** When it comes back, for one that is put off. */
+  comesBack?: string;
+  /** Asks when to come back to the session, or takes back one that is put off. */
+  onLater: (session: Session) => void;
   /** Tells that this window is being dragged, then that it no longer is. */
   onDrag: (session?: Session) => void;
   /** Called with the key of a window dropped on this one, and where. */
@@ -54,6 +72,7 @@ interface Props {
 function TileView(props: Props) {
   const { card, nameOf, when, fresh, withCard, attempt, onExpand, onFile, onSettle, onDrag, onDropped } =
     props;
+  const { comesBack, onLater } = props;
   const departing = useLeaving(card.session.key);
   const { session, threads, status } = card;
   const pr = session.pullRequests.at(-1);
@@ -83,13 +102,24 @@ function TileView(props: Props) {
     setTrying(next ?? undefined);
     void attempt(() => api.mark(session.key, { size: next }));
   };
-  const beside = !screen && span >= BESIDE.columns && height >= BESIDE.height;
-  const under = !screen && !beside && height >= UNDER;
+  const inCloud = session.reach === 'cloud';
+  // The pointer on it, a moment: the user is reading.
+  useSeen();
+  const news = isNew(session);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    if (!over || !news) return;
+    const timer = setTimeout(() => markSeen(session), READ_AFTER);
+    return () => clearTimeout(timer);
+  }, [over, news, session]);
+  const beside = !screen && !inCloud && span >= BESIDE.columns && height >= BESIDE.height;
+  const under = !screen && !inCloud && !beside && height >= UNDER;
   const both = beside || under;
-  const talking = both || (live && !screen);
+  const talking = both || (live && !screen && !inCloud);
   const sending = (text: string) => {
     setOutgoing((sent) => [...sent, { at: Date.now(), text }]);
-    if (!both) showLive(true);
+    markSeen(session);
+    if (!both && !inCloud) showLive(true);
   };
   // Where a window dragged over this one would go.
   const [drop, setDrop] = useState<Side>();
@@ -136,6 +166,8 @@ function TileView(props: Props) {
         lifted ? 'is-lifted' : '',
       ].join(' ')}
       style={{ gridColumn: span > 1 ? `span ${span}` : undefined, height: size?.height } as CSSProperties}
+      onPointerEnter={() => setOver(true)}
+      onPointerLeave={() => setOver(false)}
       onDragOver={dragOver}
       onDragLeave={(event) => {
         if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
@@ -172,6 +204,7 @@ function TileView(props: Props) {
           name={nameOf(session.agent)}
           thinking={status === 'working' || departing}
         />
+        {news && <i className="new-dot" title={t.news.mark} />}
         <SessionTitle
           session={session}
           as="h2"
@@ -181,7 +214,7 @@ function TileView(props: Props) {
           attempt={attempt}
         />
         <div className="tile-tools">
-          {!screen && !both && (
+          {!screen && !both && !inCloud && (
             <button
               className={`icon ${live ? 'on' : ''}`}
               title={live ? t.tile.backToSummary : t.tile.followHere}
@@ -204,6 +237,13 @@ function TileView(props: Props) {
             <Pin size={13} />
           </button>
           <button
+            className={`icon ${session.later ? 'on' : ''}`}
+            title={session.later ? t.later.takeBack : t.later.putOff}
+            onClick={() => onLater(session)}
+          >
+            <Clock3 size={13} />
+          </button>
+          <button
             className="icon"
             title={session.settled ? t.tile.putBack : t.tile.putAway}
             onClick={() => onSettle(session)}
@@ -214,7 +254,7 @@ function TileView(props: Props) {
             <Maximize2 size={13} />
           </button>
         </div>
-        <StatusIcon status={status} />
+        <StatusIcon status={status} cloud={inCloud} />
       </header>
       <div className="tile-main">
         <div className="tile-body" hidden={talking && !both} onClick={read}>
@@ -222,7 +262,23 @@ function TileView(props: Props) {
             {session.project} · <time title={t.tile.lastActivity(exactTime(session.lastAt))}>{when}</time>
             {pr && ` · ${t.common.pullRequest(pr.number)}`}
           </p>
-          {screen ? (
+          {comesBack && (
+            <p className="comes-back">
+              <Clock3 size={12} /> {comesBack}
+              <button
+                className="link"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onLater(session);
+                }}
+              >
+                {t.later.takeBack}
+              </button>
+            </p>
+          )}
+          {inCloud ? (
+            <CloudNote session={session} attempt={attempt} />
+          ) : screen ? (
             <pre className="screen">
               {screen
                 .filter((line) => line.trim() !== '')
@@ -288,6 +344,7 @@ export const Tile = memo(
   (before, after) =>
     sameCard(before.card, after.card) &&
     before.when === after.when &&
+    before.comesBack === after.comesBack &&
     before.fresh === after.fresh &&
     before.cursor === after.cursor &&
     before.withCard === after.withCard &&

@@ -29,6 +29,18 @@ export function repoName(gitConfigText: string): string | undefined {
   return url ? /([^/:]+?)(?:\.git)?\/?$/.exec(url)?.[1] : undefined;
 }
 
+const origins = new Map<string, string | undefined>();
+
+/** Address of the repository a folder belongs to, without the password some hold. */
+export function originOf(cwd: string): string | undefined {
+  if (!origins.has(cwd)) {
+    const root = gitRoot(cwd);
+    const url = /\[remote "origin"\][^[]*?url\s*=\s*(\S+)/.exec((root && gitConfig(root)) ?? '')?.[1];
+    origins.set(cwd, url?.replace(/^(\w+:\/\/)[^/@]*@/, '$1'));
+  }
+  return origins.get(cwd);
+}
+
 /** Name under which a session is grouped: its repository, or else its folder. */
 export function projectName(cwd?: string, repo?: string): string {
   if (repo) return repo.split('/').at(-1) ?? repo;

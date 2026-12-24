@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { Size } from '../shared/types.ts';
+import type { Later, Queued, Size } from '../shared/types.ts';
 import type { History } from './sources/history.ts';
 
 const SCHEMA = `
@@ -16,7 +16,15 @@ const SCHEMA = `
 `;
 
 /** Columns of the marks that came after the first version: a table made before lacks them. */
-const ADDED = { feature: 'TEXT', title: 'TEXT', place: 'REAL', size: 'TEXT' };
+const ADDED = {
+  feature: 'TEXT',
+  title: 'TEXT',
+  place: 'REAL',
+  size: 'TEXT',
+  queue: 'TEXT',
+  later: 'TEXT',
+  cloud_id: 'TEXT',
+};
 
 /** Bump when a reducer changes: histories are read again from the start. */
 const HISTORY_VERSION = 14;
@@ -34,7 +42,17 @@ export interface Marks {
   place?: number;
   /** The size the user gave its window. */
   size?: Size;
+  /** Messages the user prepared for it. */
+  queue?: Queued[];
+  /** When it comes back, once put off; then when it did. */
+  later?: Later & { back?: number };
+  /** Id of a cloud session, given by the user. */
+  cloudId?: string;
 }
+
+const parsed = <Value>(json: unknown): Value | undefined =>
+  typeof json === 'string' ? (JSON.parse(json) as Value) : undefined;
+const written = (value: unknown): string | null => (value === undefined ? null : JSON.stringify(value));
 
 /** What the cockpit remembers between two runs. The agents' own files are never written. */
 export class Store {
@@ -100,7 +118,10 @@ export class Store {
           feature: row.feature === null ? undefined : String(row.feature),
           title: row.title === null ? undefined : String(row.title),
           place: row.place === null ? undefined : Number(row.place),
-          size: row.size === null ? undefined : (JSON.parse(String(row.size)) as Size),
+          size: parsed<Size>(row.size),
+          queue: parsed<Queued[]>(row.queue),
+          later: parsed<Marks['later']>(row.later),
+          cloudId: row.cloud_id === null ? undefined : String(row.cloud_id),
         },
       ]),
     );
@@ -109,7 +130,7 @@ export class Store {
   saveMarks(key: string, marks: Marks): void {
     this.#db
       .prepare(
-        'INSERT OR REPLACE INTO marks (key, pinned, hidden_at, feature, title, place, size) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT OR REPLACE INTO marks (key, pinned, hidden_at, feature, title, place, size, queue, later, cloud_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         key,
@@ -118,7 +139,14 @@ export class Store {
         marks.feature ?? null,
         marks.title ?? null,
         marks.place ?? null,
-        marks.size ? JSON.stringify(marks.size) : null,
+        written(marks.size),
+        written(marks.queue),
+        written(marks.later),
+        marks.cloudId ?? null,
       );
+  }
+
+  removeMarks(key: string): void {
+    this.#db.prepare('DELETE FROM marks WHERE key = ?').run(key);
   }
 }

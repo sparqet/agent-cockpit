@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Session } from '../src/shared/types.ts';
+import { backWhen, laterTimes } from '../src/web/lib/later.ts';
 import {
+  awaitsUser,
   countAgents,
   countCalls,
   dayOf,
@@ -55,6 +57,49 @@ test('groups come in order: what waits, what works, what can go on, and what the
   assert.deepEqual(
     inSections(toCards(sessions)).map(({ name }) => name),
     ['attention', 'working', 'ready', 'settled'],
+  );
+});
+
+test('what was put off waits apart, asks nothing, and leaves its feature; the cloud has its own group', () => {
+  const later = { until: 1 };
+  const sessions = [
+    session('a', { status: 'attention', later, feature: 'Wallet' }),
+    session('b', { status: 'attention', later, pinned: true }),
+    session('c', { settled: true }),
+    session('d', { status: 'unknown', reach: 'cloud' }),
+    session('e'),
+  ];
+  const cards = toCards(sessions);
+  assert.deepEqual(
+    inSections(cards).map(({ name, cards }) => [name, cards.length]),
+    [
+      ['cloud', 1],
+      ['ready', 1],
+      ['later', 2],
+      ['settled', 1],
+    ],
+  );
+  assert.equal(cards.some(awaitsUser), false);
+  assert.equal(inFeatures(cards, [{ name: 'Wallet', color: 0 }]).groups.length, 0);
+  // Under another session, it does not make the whole await the user either.
+  const leader = session('f', { leads: [{ key: 'g', at: 1 }] });
+  const thread = session('g', { status: 'attention', later });
+  assert.equal(toCards([leader, thread])[0]?.status, 'done');
+});
+
+test('says when a session comes back, and offers the evening only while some of the day is left', () => {
+  const at = (day: number, hour: number) => new Date(2026, 5, day, hour).getTime();
+  const names = (now: number) => laterTimes(now).map(({ name }) => name);
+  assert.deepEqual(names(at(9, 10)), ['hour', 'evening', 'tomorrow']);
+  assert.deepEqual(names(at(9, 18)), ['hour', 'tomorrow']);
+  assert.equal(laterTimes(at(30, 23)).at(-1)?.until, new Date(2026, 6, 1, 9).getTime());
+  const back = (until: number) => backWhen({ until }, at(9, 10), String);
+  assert.match(back(at(9, 15)), /^Back at 3:00/);
+  assert.match(back(at(10, 9)), /^Back tomorrow at 9:00/);
+  assert.match(back(at(12, 9)), /^Back on Friday, June 12 at 9:00/);
+  assert.equal(
+    backWhen({ after: 'x' }, 0, () => 'Cart'),
+    'Back when “Cart” stops',
   );
 });
 
