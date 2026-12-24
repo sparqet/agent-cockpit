@@ -15,6 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { prefersStill, useStored } from '../lib/hooks.ts';
+import { useLeaving } from '../lib/leaving.ts';
 import { countAgents, latestAgents } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, isStale, useCardRequest } from './card.tsx';
@@ -90,6 +91,7 @@ export function Focus(props: Props) {
   const { session, threads, nameOf, withCard, origin, review, others, onNext, onOpen, attempt, onClose } =
     props;
   const agentName = nameOf(session.agent);
+  const departing = useLeaving(session.key);
   const { terminal, tasks, subAgents, pullRequests } = session;
   const hasHistory = session.mission !== undefined || !terminal;
   const [choice, setChoice] = useState<'conversation' | 'terminal'>();
@@ -108,6 +110,7 @@ export function Focus(props: Props) {
   const [unfolded, setUnfolded] = useStored('summary', false);
   const summed = Boolean(session.topic);
   const stale = isStale(session, request);
+  const working = session.status === 'working' ? { doing: session.doing, sent: session.sent } : undefined;
 
   useLayoutEffect(() => {
     if (prefersStill()) return;
@@ -163,7 +166,12 @@ export function Focus(props: Props) {
     >
       <section ref={panel} className={`focus is-${session.status}`} role="dialog" aria-label={session.title}>
         <header>
-          <AgentLogo id={session.agent} name={agentName} size={20} />
+          <AgentLogo
+            id={session.agent}
+            name={agentName}
+            size={20}
+            thinking={session.status === 'working' || departing}
+          />
           <StatusIcon status={session.status} />
           <SessionTitle
             session={session}
@@ -276,7 +284,13 @@ export function Focus(props: Props) {
                     </div>
                   </div>
                 )}
-                <Conversation key={session.key} sessionKey={session.key} outgoing={outgoing} />
+                <Conversation
+                  key={session.key}
+                  sessionKey={session.key}
+                  outgoing={outgoing}
+                  agent={{ id: session.agent, name: agentName }}
+                  working={working}
+                />
                 <div className="column">
                   {!(unfolded && summed) && hasAnswers(session) && (
                     <div className="focus-answers">

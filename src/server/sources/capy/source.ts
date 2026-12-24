@@ -17,6 +17,8 @@ import {
 const AGENT = 'capy';
 const WATCHED = 45_000;
 const UNATTENDED = 5 * 60_000;
+/** After a message left: its thread wakes up, then answers, and the user is waiting for both. */
+const AWAITED = { every: 12_000, during: 5 * 60_000 };
 /** Threads whose latest messages are fetched at each refresh, to keep requests few. */
 const MAX_READS = 12;
 /** Enough to find the last answer, what was asked since, and the summary before it. */
@@ -40,6 +42,12 @@ interface Gist {
   /** Whether the cockpit's request for a summary is still unanswered. */
   briefing?: boolean;
   subAgents?: SubAgent[];
+}
+
+/** Where the source keeps what it read, so that a new run shows it at once and reads only what changed. */
+export interface Memory {
+  read(): string | undefined;
+  write(value: string): void;
 }
 
 /** Capy has no setting that asks for a summary: it writes one when asked, then with each answer. */
@@ -108,33 +116,50 @@ export class CapySource implements Source {
   readonly agent = AGENT;
   readonly #tools: McpToolbox;
   readonly #isWatched: () => boolean;
+  readonly #memory?: Memory;
   readonly #known = new Map<string, Gist & { at: number }>();
   #sink?: Sink;
   #projects: CapyProject[] = [];
   #timer?: NodeJS.Timeout;
   #refreshedAt = 0;
+  #awaitedUntil = 0;
+  #refreshing = false;
+  /** A read planned before the stop would start Capy's server again. */
+  #stopped = false;
 
-  constructor(command: string[], isWatched: () => boolean) {
+  constructor(command: string[], isWatched: () => boolean, memory?: Memory) {
     this.#tools = new McpToolbox(command);
     this.#isWatched = isWatched;
+    this.#memory = memory;
+    try {
+      const known = JSON.parse(memory?.read() ?? '[]') as [string, Gist & { at: number }][];
+      for (const [id, gist] of known) this.#known.set(id, gist);
+    } catch {
+      // Read again from Capy.
+    }
   }
 
   async start(sink: Sink): Promise<void> {
     this.#sink = sink;
     this.#timer = setInterval(() => {
-      const period = this.#isWatched() ? WATCHED : UNATTENDED;
+      const usual = this.#isWatched() ? WATCHED : UNATTENDED;
+      const period = Date.now() < this.#awaitedUntil ? AWAITED.every : usual;
       if (Date.now() - this.#refreshedAt >= period - 1000) void this.refresh();
-    }, WATCHED);
+    }, AWAITED.every);
     this.#timer.unref();
     await this.refresh();
   }
 
   stop(): void {
+    this.#stopped = true;
     clearInterval(this.#timer);
     void this.#tools.close();
   }
 
   async refresh(): Promise<void> {
+    // One at a time: the server answers its calls one after the other anyway.
+    if (this.#refreshing || this.#stopped) return;
+    this.#refreshing = true;
     this.#refreshedAt = Date.now();
     try {
       await this.#readProjects();
@@ -154,8 +179,14 @@ export class CapySource implements Source {
         this.#report(thread);
         this.#sink?.messages(sessionKey(AGENT, thread.id));
       }
+      if (changed.length > 0) {
+        const listed = new Set(threads.map(({ id }) => id));
+        this.#memory?.write(JSON.stringify([...this.#known].filter(([id]) => listed.has(id))));
+      }
     } catch (error) {
       console.error('[cockpit] capy:', error instanceof Error ? error.message : error);
+    } finally {
+      this.#refreshing = false;
     }
   }
 
@@ -174,6 +205,7 @@ export class CapySource implements Source {
 
   async send(id: string, text: string): Promise<void> {
     await this.#tools.call('capy_send', { thread: id, text, delivery: 'queue' });
+    this.#awaitedUntil = Date.now() + AWAITED.during;
     setTimeout(() => void this.refresh(), 2000).unref();
   }
 
@@ -182,6 +214,7 @@ export class CapySource implements Source {
     const [thread] = parseThreads(await this.#tools.call('capy_new', { project, text }));
     if (!thread) throw new Error('Capy n’a pas dit quel fil il a ouvert.');
     this.#report(thread);
+    this.#awaitedUntil = Date.now() + AWAITED.during;
     setTimeout(() => void this.refresh(), 2000).unref();
     return thread.id;
   }

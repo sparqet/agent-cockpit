@@ -3,6 +3,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { cardRequest } from '../../shared/requests.ts';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { useLeaving } from '../lib/leaving.ts';
 import { countAgents } from '../lib/wall.ts';
 import { Answers, hasAnswers } from './choices.tsx';
 import { Progress } from './progress.tsx';
@@ -76,8 +77,12 @@ interface Props {
  * stands, what is awaited, and what the user has to do.
  */
 export function CardView({ session, request, attempt, full, onSent }: Props) {
-  const { status, title, mission, topic, headline, waiting, doing, tasks, subAgents, ask, carded } = session;
+  const { status, title, mission, topic, headline, waiting, doing, tasks, subAgents, ask, carded, sent } =
+    session;
   const asked = session.request ?? mission;
+  // From the key press to the agent's start, what the window said belongs to the turn before.
+  const departing = useLeaving(session.key);
+  const awaited = departing || sent !== undefined;
   const state = headline === ask ? undefined : headline;
   const working = status === 'working';
   // A declared step says more than the action under way.
@@ -114,10 +119,16 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
           Le résumé s’écrit…
         </Line>
       ) : (
+        !awaited &&
         (state ?? (ask ? undefined : resting)) && <Line mark={carded ? '✅' : ''}>{state ?? resting}</Line>
       )}
+      {awaited && (
+        <Line mark="✉️" quiet>
+          {departing ? 'Envoi du message…' : 'Message envoyé. Il se met en route…'}
+        </Line>
+      )}
       {elsewhere && elsewhere !== ask && <Line mark="⏳">{elsewhere}</Line>}
-      {(ask || answers) && !request.pending && (
+      {(ask || answers) && !request.pending && !awaited && (
         <div className="todo">
           {ask && <Line mark="👉">{ask}</Line>}
           <Answers session={session} attempt={attempt} onSent={onSent} />

@@ -95,6 +95,8 @@ export interface Session {
   feature?: string;
   /** Whether the user declared it finished. An agent that stops running does not decide that. */
   settled: boolean;
+  /** When a message left the cockpit for it, as long as its agent has not shown that it took it up. */
+  sent?: number;
 }
 
 interface TerminalInfo {

@@ -1,4 +1,5 @@
 import type { ChatPage } from '../../shared/types.ts';
+import { whileLeaving } from './leaving.ts';
 
 async function call<Result>(method: string, path: string, body?: unknown): Promise<Result> {
   const response = await fetch(`/api${path}`, {
@@ -17,7 +18,8 @@ type Target = Promise<{ key: string }>;
 export const api = {
   messages: (key: string, before?: number) =>
     call<ChatPage>('GET', `${session(key)}/messages${before ? `?before=${before}` : ''}`),
-  send: (key: string, text: string): Target => call('POST', `${session(key)}/send`, { text }),
+  send: (key: string, text: string): Target =>
+    whileLeaving(key, () => call('POST', `${session(key)}/send`, { text })),
   act: (key: string, action: 'dictate' | 'resume' | 'interrupt' | 'stop' | 'open' | 'share'): Target =>
     call('POST', `${session(key)}/${action}`, {}),
   mark: (key: string, marks: { pinned?: boolean; settled?: boolean }) => call('PATCH', session(key), marks),

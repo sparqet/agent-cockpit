@@ -11,6 +11,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS marks (
     key TEXT PRIMARY KEY, pinned INTEGER NOT NULL, hidden_at INTEGER, feature TEXT, title TEXT
   ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS kept (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 `;
 
 /** Bump when a reducer changes: histories are read again from the start. */
@@ -48,6 +49,16 @@ export class Store {
 
   close(): void {
     this.#db.close();
+  }
+
+  /** What a source keeps from one run to the next, so as not to fetch it again. */
+  kept(name: string): string | undefined {
+    const row = this.#db.prepare('SELECT value FROM kept WHERE name = ?').get(name);
+    return typeof row?.value === 'string' ? row.value : undefined;
+  }
+
+  keep(name: string, value: string): void {
+    this.#db.prepare('INSERT OR REPLACE INTO kept (name, value) VALUES (?, ?)').run(name, value);
   }
 
   histories(agent: string): { path: string; offset: number; history: History }[] {

@@ -2,6 +2,7 @@ import { ArrowUp, ExternalLink, Mic, Square, SquareTerminal } from 'lucide-react
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { rememberSent, sentTo, useDraft } from '../lib/hooks.ts';
 
 interface Props {
   session: Session;
@@ -23,7 +24,7 @@ const BUBBLE_SHOWN = 3200;
 /** Where the user talks to an agent, by keyboard or with the agent's own dictation. */
 export function Composer(props: Props) {
   const { session, attempt, onExpand, autoFocus, bubble, onSending, onSent, onUnsent } = props;
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(session.key);
   const [busy, setBusy] = useState(false);
   const [gone, setGone] = useState<{ text: string; arrived: boolean }>();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -49,6 +50,7 @@ export function Composer(props: Props) {
     setGone({ text: message, arrived: false });
     onSending?.(message);
     if (await perform(() => api.send(session.key, message))) {
+      rememberSent(session.key, message);
       setGone({ text: message, arrived: true });
       onSent?.(message);
     } else {
@@ -69,6 +71,15 @@ export function Composer(props: Props) {
     if (accepts && nextReply) {
       event.preventDefault();
       takeReply();
+      return;
+    }
+    // Up and down go through what was sent before, as in a terminal, while nothing else is being written.
+    const sent = sentTo(session.key);
+    const at = text === '' ? sent.length : sent.indexOf(text);
+    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+    if (step !== 0 && at !== -1 && at + step >= 0 && at + step <= sent.length && sent.length > 0) {
+      event.preventDefault();
+      setText(sent[at + step] ?? '');
       return;
     }
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;

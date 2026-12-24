@@ -115,6 +115,12 @@ export class Actions {
 
   /** Sends a message. Returns the key of the window where the answer appears. */
   async send(key: string, text: string): Promise<string> {
+    const target = await this.#deliver(key, text);
+    this.#hub.sent(target);
+    return target;
+  }
+
+  async #deliver(key: string, text: string): Promise<string> {
     const session = this.#session(key);
     const message = text.trim();
     if (!message) throw new Refusal('Le message est vide.');

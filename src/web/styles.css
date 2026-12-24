@@ -1532,3 +1532,107 @@ kbd {
   box-shadow: 0 4px 14px rgb(0 0 0 / 25%);
   pointer-events: none;
 }
+
+/* An agent at work: its own mark moves, as in its application */
+
+.logo.is-thinking {
+  animation: think 1.8s ease-in-out infinite;
+}
+
+/* Claude's mark turns by an eighth, one ray taking the place of the next. */
+.logo.is-thinking.is-claude {
+  animation: spark 2.4s cubic-bezier(0.5, 0, 0.2, 1) infinite;
+}
+
+@keyframes think {
+  50% {
+    transform: scale(0.82);
+    opacity: 0.6;
+  }
+}
+
+@keyframes spark {
+  0% {
+    transform: rotate(0) scale(1);
+  }
+  25% {
+    transform: rotate(45deg) scale(0.86);
+  }
+  50% {
+    transform: rotate(90deg) scale(1);
+  }
+  75% {
+    transform: rotate(135deg) scale(0.86);
+  }
+  100% {
+    transform: rotate(180deg) scale(1);
+  }
+}
+
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 4px;
+  color: var(--soft);
+  font-size: 13.5px;
+  animation: appear 0.25s ease-out;
+}
+
+.thinking span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thinking small {
+  flex: none;
+  color: var(--faint, var(--soft));
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+/* Copying an answer or a block of code */
+
+.message.agent,
+.code {
+  position: relative;
+}
+
+.copy {
+  position: absolute;
+  top: -2px;
+  right: -22px;
+  width: 22px;
+  height: 22px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.code .copy {
+  top: 6px;
+  right: 6px;
+  background: var(--raised);
+}
+
+.message.agent:hover > .copy,
+.code:hover > .copy,
+.copy:focus-visible {
+  opacity: 1;
+}
+
+/* Something arrived while the user was reading further up */
+
+.to-bottom {
+  position: sticky;
+  bottom: 12px;
+  left: 50%;
+  width: fit-content;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transform: none;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.3);
+  animation: appear 0.2s ease-out;
+}

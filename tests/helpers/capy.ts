@@ -6,13 +6,17 @@ import { CapySource } from '../../src/server/sources/capy/source.ts';
 import type { Observed } from '../../src/server/sources/source.ts';
 
 /** A Capy that answers from a file, with the calls it got. */
-export function fakeCapy(answers: Record<string, string>) {
+export function fakeCapy(answers: Record<string, string>, kept?: string) {
   const folder = mkdtempSync(join(tmpdir(), 'cockpit-capy-'));
   const [answersFile, callsFile] = [join(folder, 'answers.json'), join(folder, 'calls.jsonl')];
   writeFileSync(answersFile, JSON.stringify(answers));
   writeFileSync(callsFile, '');
   const server = fileURLToPath(new URL('fake-capy.ts', import.meta.url));
-  const source = new CapySource([process.execPath, server, answersFile, callsFile], () => true);
+  let memory = kept;
+  const source = new CapySource([process.execPath, server, answersFile, callsFile], () => true, {
+    read: () => memory,
+    write: (value) => (memory = value),
+  });
   const seen = new Map<string, Observed>();
   const sink = { upsert: (session: Observed) => seen.set(session.id, session), remove() {}, messages() {} };
   const calls = () =>
@@ -20,5 +24,5 @@ export function fakeCapy(answers: Record<string, string>) {
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line) as [string, Record<string, unknown>]);
-  return { source, sink, seen, calls };
+  return { source, sink, seen, calls, remembered: () => memory };
 }

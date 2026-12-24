@@ -1,11 +1,12 @@
-import { Image } from 'lucide-react';
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown, Check, Copy, Image } from 'lucide-react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatItem } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { onMessages } from '../lib/cockpit.ts';
-import { prefersStill } from '../lib/hooks.ts';
+import { prefersStill, useNow } from '../lib/hooks.ts';
+import { AgentLogo } from './agent-logo.tsx';
 
 const NEAR_BOTTOM = 120;
 /** How long a new answer takes to be written out, whatever its length. */
@@ -17,6 +18,59 @@ const SAME_MESSAGE = 15_000;
 export interface Outgoing {
   at: number;
   text: string;
+}
+
+/** The agent at work: what it is doing, and when a message left for it that it has not taken up yet. */
+interface Working {
+  doing?: string;
+  sent?: number;
+}
+
+/** How long a copy stays marked as done. */
+const COPIED = 1500;
+
+function CopyButton({ text }: { text: () => string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const copy = () => void navigator.clipboard.writeText(text()).then(() => setCopied(true));
+  return (
+    <button className="icon copy" title={copied ? 'Copié' : 'Copier'} onClick={copy}>
+      {copied ? <Check size={13} /> : <Copy size={13} />}
+    </button>
+  );
+}
+
+function CodeBlock({ children }: { children?: ReactNode }) {
+  const block = useRef<HTMLPreElement>(null);
+  return (
+    <div className="code">
+      <CopyButton text={() => block.current?.textContent ?? ''} />
+      <pre ref={block}>{children}</pre>
+    </div>
+  );
+}
+
+/** « 45 s », then « 2 min 05 » */
+function lasted(milliseconds: number): string {
+  const seconds = Math.max(0, Math.floor(milliseconds / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  return `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/** The agent's own mark, moving, the way its application shows that it is at work. */
+function ThinkingLine({ agent, label, since }: { agent: Props['agent']; label: string; since?: number }) {
+  const now = useNow(1000);
+  return (
+    <p className="thinking" role="status">
+      <AgentLogo id={agent.id} name={agent.name} size={18} thinking />
+      <span>{label}</span>
+      {since !== undefined && <small>{lasted(now - since)}</small>}
+    </p>
+  );
 }
 
 /** Gives a text a few words at a time, the way its author wrote it. */
@@ -48,6 +102,7 @@ const COMPONENTS: Components = {
   ),
   // A remote image would tell its server that the conversation was read.
   img: ({ alt }) => <em>[image{alt ? ` : ${alt}` : ''}]</em>,
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
 };
 
 /** Formatting is the slow part of a long conversation: only what changed is done again. */
@@ -73,6 +128,7 @@ function ItemView({ item, fresh }: { item: ChatItem; fresh: boolean }) {
   }
   return (
     <div className={`message ${item.role}`}>
+      {item.role === 'agent' && <CopyButton text={() => item.text ?? ''} />}
       <Markdown remarkPlugins={PLUGINS} components={COMPONENTS}>
         {text}
       </Markdown>
@@ -86,9 +142,17 @@ function ItemView({ item, fresh }: { item: ChatItem; fresh: boolean }) {
 }
 
 /** Whole conversation of a session, followed live. */
-export function Conversation({ sessionKey, outgoing }: { sessionKey: string; outgoing: Outgoing[] }) {
+interface Props {
+  sessionKey: string;
+  outgoing: Outgoing[];
+  agent: { id: string; name: string };
+  working?: Working;
+}
+
+export function Conversation({ sessionKey, outgoing, agent, working }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  const lastEnd = useRef<string>(undefined);
   const [items, setItems] = useState<ChatItem[]>();
   /** What was there when the window opened: only what comes after is written out. */
   const [first, setFirst] = useState<Set<string>>();
@@ -96,6 +160,8 @@ export function Conversation({ sessionKey, outgoing }: { sessionKey: string; out
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [before, setBefore] = useState<number>();
   const [error, setError] = useState<string>();
+  /** Whether something arrived below while the user was reading further up. */
+  const [below, setBelow] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -115,7 +181,12 @@ export function Conversation({ sessionKey, outgoing }: { sessionKey: string; out
   }, [load, sessionKey]);
 
   useLayoutEffect(() => {
+    // The conversation is read again at each change: only a longer one has something new at its end.
+    const end = `${items?.length ?? 0} ${items?.at(-1)?.id ?? ''} ${outgoing.length}`;
+    const grew = lastEnd.current !== undefined && lastEnd.current !== end;
+    lastEnd.current = items ? end : undefined;
     if (following.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+    else if (grew) setBelow(true);
   }, [items, outgoing]);
 
   // An answer being written out grows without a new message.
@@ -143,6 +214,12 @@ export function Conversation({ sessionKey, outgoing }: { sessionKey: string; out
     if (!box.current) return;
     const { scrollHeight, scrollTop, clientHeight } = box.current;
     following.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM;
+    if (following.current) setBelow(false);
+  };
+  const toBottom = () => {
+    following.current = true;
+    setBelow(false);
+    box.current?.scrollTo({ top: box.current.scrollHeight, behavior: prefersStill() ? 'auto' : 'smooth' });
   };
 
   const known = new Set(items?.map((item) => item.id));
@@ -153,6 +230,17 @@ export function Conversation({ sessionKey, outgoing }: { sessionKey: string; out
         role === 'user' && text?.trim() === sent.text && (at ?? 0) > sent.at - SAME_MESSAGE,
     );
   const leaving = outgoing.filter((sent) => !arrived(sent));
+  // Counted from the request, as long as the agent has said nothing since.
+  const last = items?.findLast(({ role }) => role === 'user' || role === 'agent');
+  const asked = last?.role === 'user' ? last.at : undefined;
+  const since = working?.sent ?? leaving.at(-1)?.at ?? asked;
+  // The action under way is already the last line of the conversation.
+  const doing = working?.doing === shown.at(-1)?.tool?.summary ? undefined : working?.doing;
+  const thinking = !working
+    ? leaving.length > 0 && `Envoi à ${agent.name}…`
+    : working.sent === undefined
+      ? (doing ?? `${agent.name} ${shown.at(-1)?.tool ? 'travaille' : 'réfléchit'}…`)
+      : `Message envoyé. ${agent.name} se met en route…`;
   return (
     <div className="conversation" ref={box} onScroll={onScroll}>
       <div className="column">
@@ -169,10 +257,16 @@ export function Conversation({ sessionKey, outgoing }: { sessionKey: string; out
             {text}
           </div>
         ))}
-        {items?.length === 0 && <p className="empty">Aucun message pour l’instant</p>}
+        {thinking && items && <ThinkingLine agent={agent} label={thinking} since={since} />}
+        {items?.length === 0 && !thinking && <p className="empty">Aucun message pour l’instant</p>}
         {!items && !error && <p className="empty">Lecture…</p>}
         {error && <p className="empty">{error}</p>}
       </div>
+      {below && (
+        <button className="soft to-bottom" onClick={toBottom}>
+          <ArrowDown size={13} /> Nouveaux messages
+        </button>
+      )}
     </div>
   );
 }

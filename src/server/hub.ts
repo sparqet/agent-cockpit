@@ -8,6 +8,18 @@ import type { AgentTerminal } from './terminals.ts';
 /** Sessions older than this are left out, unless pinned or running. */
 const HORIZON = 14 * 24 * 60 * 60_000;
 const NEEDS_USER = new Set<Session['status']>(['attention', 'error']);
+/** How long a message that left is waited for: a cloud agent takes minutes to wake up. */
+const TAKEN_UP_WITHIN = 5 * 60_000;
+/** An agent on this computer shows at once that it works: without that, a change means it has answered. */
+const ANSWERED_AFTER = 20_000;
+/** The clocks of a service and of this computer differ a little. */
+const CLOCKS = 5000;
+
+/** A message that left for a session, and how the session looked then. */
+interface Sent {
+  at: number;
+  lastAt: number;
+}
 
 type Meta = Omit<CockpitState, 'sessions'>;
 
@@ -22,6 +34,7 @@ export class Hub implements Sink {
   readonly #onNeed: (session: Session) => void;
   readonly #schedule = coalesce<'flush'>(120, () => this.#flush());
   readonly #dirty = new Set<string>();
+  readonly #sent = new Map<string, Sent>();
   #meta: Meta = {
     version: '',
     agents: [],
@@ -103,6 +116,14 @@ export class Hub implements Sink {
     this.#save(key, marks);
   }
 
+  /** A message just left for a session: it shows as starting until its agent takes the message up. */
+  sent(key: string): void {
+    this.#sent.set(key, { at: Date.now(), lastAt: this.#observed.get(key)?.lastAt ?? 0 });
+    this.#touch(key);
+    for (const delay of [ANSWERED_AFTER, TAKEN_UP_WITHIN])
+      setTimeout(() => this.#touch(key), delay + 500).unref();
+  }
+
   /** Features that hold at least one session. */
   usedFeatures(): Set<string> {
     return new Set([...this.#marks.values()].flatMap(({ feature }) => feature ?? []));
@@ -178,7 +199,24 @@ export class Hub implements Sink {
     const marks = this.#marks.get(key) ?? { pinned: false };
     const recent = observed && Date.now() - observed.lastAt < HORIZON;
     if (!terminal && !(observed && (recent || observed.live || marks.pinned))) return undefined;
-    return buildSession(key, observed, terminal, marks);
+    const session = buildSession(key, observed, terminal, marks);
+    return session && this.#awaited(session);
+  }
+
+  /** Between a message leaving and its agent starting, nothing else shows that it was received. */
+  #awaited(session: Session): Session {
+    const sent = this.#sent.get(session.key);
+    if (!sent) return session;
+    const waited = Date.now() - sent.at;
+    const local = session.reach !== 'remote';
+    const moved = local ? session.lastAt > sent.lastAt && waited > ANSWERED_AFTER : false;
+    const over = session.status === 'working' || session.lastAt > sent.at + CLOCKS || moved;
+    if (over || waited > TAKEN_UP_WITHIN) {
+      this.#sent.delete(session.key);
+      return session;
+    }
+    // What it asked has just been answered.
+    return { ...session, status: 'working', sent: sent.at, ask: undefined, choices: [], replies: [] };
   }
 
   #emit(event: ServerEvent): void {

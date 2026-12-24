@@ -103,7 +103,7 @@ test('capy: shows its summary, its own agents, and asks for the summary in words
   assert.ok(
     isCardRequest(request) && isCardRequest(cardRequest('claude')) && !isCardRequest('Fais le point'),
   );
-  const { source, sink, seen, calls } = fakeCapy({
+  const answers = {
     capy_projects: 'project_1  Shop  team/shop@main',
     capy_threads: [
       'jam_01  [idle]  Pay in three times',
@@ -142,7 +142,8 @@ test('capy: shows its summary, its own agents, and asks for the summary in words
     ].join('\n'),
     capy_new:
       'request id 1 (reuse it)\njam_09  [working]  New one\n    last activity 2026-01-03T10:00:00Z  model m-1  project project_1',
-  });
+  };
+  const { source, sink, seen, calls, remembered } = fakeCapy(answers);
   await source.start(sink);
   const [carded, working, plain] = ['jam_01', 'jam_02', 'jam_03'].map((id) => seen.get(id));
   assert.deepEqual(
@@ -194,4 +195,16 @@ test('capy: shows its summary, its own agents, and asks for the summary in words
   assert.deepEqual(calls().at(-1), ['capy_new', { project: 'project_1', text: 'Add a page' }]);
   assert.equal(seen.get('jam_09')?.status, 'working');
   source.stop();
+
+  // A new run shows at once what the last one read, and reads only the threads that changed since.
+  const kept = remembered();
+  assert.ok(kept?.includes('jam_01'));
+  const again = fakeCapy(answers, kept);
+  await again.source.start(again.sink);
+  assert.equal(again.seen.get('jam_01')?.topic, 'In the shop, let customers pay in three times.');
+  assert.deepEqual(
+    again.calls().map(([name]) => name),
+    ['capy_projects', 'capy_threads'],
+  );
+  again.source.stop();
 });

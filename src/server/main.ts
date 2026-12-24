@@ -47,7 +47,12 @@ export async function startCockpit(): Promise<Cockpit> {
   });
   const sources: Source[] = [claude, new CodexSource(paths.codex, store)];
   const command = capyCommand(config.value);
-  const capy = command && new CapySource(command, () => hub.watched);
+  const capy =
+    command &&
+    new CapySource(command, () => hub.watched, {
+      read: () => store.kept('capy'),
+      write: (value) => store.keep('capy', value),
+    });
   if (capy) sources.push(capy);
 
   const terminals = new Terminals(

@@ -282,3 +282,54 @@ test('starts a Capy thread in one of its projects, with a request', async () => 
   assert.equal(started.json<{ key: string }>().key, 'capy:jam_09');
   assert.deepEqual(capy.calls().at(-1), ['capy_new', { project: 'project_1', text: 'Add a page' }]);
 });
+
+test('shows a session as starting once a message left for it, until its agent takes it up', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
+  const ownStore = new Store(world.folder('awaited'));
+  const own = new Hub(ownStore, () => undefined);
+  const settle = () => t.mock.timers.tick(200);
+  const seen = (agent: string, reach: 'remote' | 'desktop', patch: object = {}) => {
+    own.upsert({
+      agent,
+      id: 't',
+      status: 'attention',
+      ask: 'Go?',
+      live: false,
+      lastAt: 900_000,
+      reach,
+      ...patch,
+    });
+    settle();
+    return own.session(`${agent}:t`);
+  };
+  // A cloud agent: its service notes the message at once, and wakes up later.
+  seen('capy', 'remote');
+  own.sent('capy:t');
+  settle();
+  const awaited = own.session('capy:t');
+  assert.deepEqual([awaited?.status, awaited?.sent, awaited?.ask], ['working', 1_000_200, undefined]);
+  assert.equal(seen('capy', 'remote', { lastAt: 1_000_100 })?.sent, 1_000_200);
+  t.mock.timers.tick(60_000);
+  assert.equal(seen('capy', 'remote', { lastAt: 1_000_100 })?.sent, 1_000_200);
+  const started = seen('capy', 'remote', { status: 'working', ask: undefined, lastAt: 1_100_000 });
+  assert.deepEqual([started?.status, started?.sent], ['working', undefined]);
+
+  // An agent on this computer that answered without being seen at work.
+  seen('claude', 'desktop');
+  own.sent('claude:t');
+  settle();
+  const now = Date.now();
+  assert.equal(seen('claude', 'desktop', { lastAt: now })?.status, 'working');
+  t.mock.timers.tick(21_000);
+  const answered = seen('claude', 'desktop', { status: 'done', ask: undefined, lastAt: now });
+  assert.deepEqual([answered?.status, answered?.sent], ['done', undefined]);
+
+  // A message that nothing follows is not waited for forever.
+  own.sent('claude:t');
+  settle();
+  assert.equal(own.session('claude:t')?.status, 'working');
+  t.mock.timers.tick(5 * 60_000 + 1000);
+  settle();
+  assert.deepEqual([own.session('claude:t')?.status, own.session('claude:t')?.sent], ['done', undefined]);
+  ownStore.close();
+});

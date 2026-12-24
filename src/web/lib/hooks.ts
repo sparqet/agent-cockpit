@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 /** State kept in this browser between two visits. */
 export function useStored<Value>(name: string, initial: Value): [Value, (value: Value) => void] {
@@ -44,3 +44,41 @@ export function useLasting(condition: boolean, delay: number): boolean {
 
 /** Whether the user asked their system for less movement on screen. */
 export const prefersStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const DRAFT = 'cockpit.draft.';
+const drafts = new Map<string, string>();
+const draftReaders = new Set<() => void>();
+
+function readDraft(key: string): string {
+  if (!drafts.has(key)) drafts.set(key, sessionStorage.getItem(DRAFT + key) ?? '');
+  return drafts.get(key) ?? '';
+}
+
+function writeDraft(key: string, text: string): void {
+  drafts.set(key, text);
+  if (text) sessionStorage.setItem(DRAFT + key, text);
+  else sessionStorage.removeItem(DRAFT + key);
+  for (const reader of draftReaders) reader();
+}
+
+function watchDrafts(reader: () => void): () => void {
+  draftReaders.add(reader);
+  return () => draftReaders.delete(reader);
+}
+
+/** What is being written to a session: the same text in its small window and in the enlarged one. */
+export function useDraft(key: string): [string, (text: string) => void] {
+  const text = useSyncExternalStore(watchDrafts, () => readDraft(key));
+  return [text, (next) => writeDraft(key, next)];
+}
+
+const MAX_RECALLED = 30;
+const sentTexts = new Map<string, string[]>();
+
+/** Messages sent to a session from this page, oldest first, to write one again. */
+export const sentTo = (key: string): string[] => sentTexts.get(key) ?? [];
+
+export function rememberSent(key: string, text: string): void {
+  const others = sentTo(key).filter((sent) => sent !== text);
+  sentTexts.set(key, [...others, text].slice(-MAX_RECALLED));
+}

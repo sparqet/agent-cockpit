@@ -2,6 +2,7 @@ import { Check, FolderPlus, Maximize2, Pencil, Pin, Undo2 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { useLeaving } from '../lib/leaving.ts';
 import { sameCard, type Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, useCardRequest } from './card.tsx';
@@ -33,6 +34,7 @@ interface Props {
 
 /** One small window: who works, on what, how far it got, and a way to answer. */
 function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFile, onDrag }: Props) {
+  const departing = useLeaving(card.session.key);
   const { session, threads, status } = card;
   const pr = session.pullRequests.at(-1);
   const box = useRef<HTMLElement>(null);
@@ -56,7 +58,11 @@ function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFi
         }}
         onDragEnd={() => onDrag(undefined)}
       >
-        <AgentLogo id={session.agent} name={nameOf(session.agent)} />
+        <AgentLogo
+          id={session.agent}
+          name={nameOf(session.agent)}
+          thinking={status === 'working' || departing}
+        />
         <SessionTitle
           session={session}
           as="h2"

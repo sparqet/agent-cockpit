@@ -18,6 +18,13 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
   the agent's own words. No invented percentage.
 - **Answers ready to send.** The agent's proposed replies wait in the box: <kbd>Tab</kbd> takes one,
   <kbd>Tab</kbd> again the next, <kbd>Enter</kbd> sends it.
+- **You see that it was received.** Once your message leaves, the window says so and the agent's own mark moves,
+  as in its application, until the agent starts. In the enlarged window a line under the conversation says what
+  the agent is doing and for how long.
+- **Nothing you write is lost.** What you started writing is the same in the small window and in the enlarged
+  one, and survives a reload. In an empty box, <kbd>↑</kbd> brings back the messages you sent.
+- **From one session to the next.** <kbd>Alt</kbd>+<kbd>↓</kbd> and <kbd>Alt</kbd>+<kbd>↑</kbd> go from an
+  enlarged session to its neighbour on the wall. Each answer and each block of code has its copy button.
 - **You decide what is finished.** An agent that stops running is ready for more; it leaves the wall when you
   press **Terminé**.
 - **Your managers first.** When a Claude session gives work to Capy threads, they are listed in its window, and
@@ -162,6 +169,10 @@ the same switch removes it. Suggestions count slightly toward your plan, as in a
 
 ### Limits
 
+- **A message that nothing follows** stops being shown as starting after five minutes. For Capy, which wakes up
+  slowly, the cockpit reads the thread every 12 seconds during that time instead of every 45.
+- **Not from the cockpit yet:** stopping a session that runs in Claude Desktop, answering its permission
+  requests, and attaching a file or an image to a message. Press **Ouvrir dans Claude** for these.
 - **Claude cloud sessions** (claude.ai/code) are not listed: Anthropic documents no way to do it.
 - **Voice** needs a Claude subscription and the microphone permission for the app that started the cockpit:
   your terminal, or Agent Cockpit itself.

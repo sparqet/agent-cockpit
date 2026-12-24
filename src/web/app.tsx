@@ -95,6 +95,20 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // From one enlarged session to its neighbour on the wall, without going back to the wall.
+      const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+      if (focused && event.altKey && step !== 0) {
+        const keys = [...document.querySelectorAll<HTMLElement>('.tile[data-key]')].map(
+          (tile) => tile.dataset.key,
+        );
+        const target = keys[keys.indexOf(focused) + step];
+        event.preventDefault();
+        if (!target) return;
+        setOrigin(undefined);
+        setSeen(undefined);
+        setFocused(target);
+        return;
+      }
       if (isTyping(event.target) || event.metaKey || event.ctrlKey || focused || creating || filing) return;
       if (event.key === 'n') setCreating(true);
       else if (event.key === '/') searchBox.current?.focus();
