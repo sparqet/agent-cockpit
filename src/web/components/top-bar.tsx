@@ -95,9 +95,9 @@ export function TopBar(props: Props) {
           <input type="checkbox" checked={props.sharing} onChange={() => void api.sharing(!props.sharing)} />
           Écrire aussi depuis Claude dans mes sessions d’ici
         </label>
-        <label title="Ajoute un hook à tes réglages Claude Code, ou l’enlève. Environ 300 tokens par message">
+        <label title="Ajoute un hook à tes réglages Claude Code, ou l’enlève. Environ 700 tokens par message">
           <input type="checkbox" checked={props.standing} onChange={props.onStanding} />
-          Claude dit où il en est sur chaque tuile
+          Claude écrit la fiche de chaque tuile
         </label>
         <label title="Ajoute un hook à tes réglages Claude Code, ou l’enlève">
           <input type="checkbox" checked={props.suggestions} onChange={props.onSuggestions} />

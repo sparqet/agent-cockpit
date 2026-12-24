@@ -60,10 +60,20 @@ test('people are told where the work stands, scripts are not disturbed', () => {
   assert.equal(run('sdk-cli').toString(), '');
 });
 
-test('reads where the work stands, and leaves the rest of the message', () => {
-  const { standing, rest } = readStanding('📍 **The fix** is ready. → I wait for the tests.\n\nDetails.');
-  assert.deepEqual(standing, { now: 'The fix is ready.', next: 'I wait for the tests.' });
-  assert.equal(rest.trim(), 'Details.');
-  assert.deepEqual(readStanding('📍 All done.').standing, { now: 'All done.', next: undefined });
-  assert.equal(readStanding('The 📍 mark').standing, undefined);
+test('reads the card Claude writes, and leaves the rest of the message', () => {
+  const card = '- 📍 Refund **part** of an order.\n- ✅ it works.\n- ⏳ Paul checks the text.\n- 👉 Say yes.';
+  const { standing, rest } = readStanding(`${card}\n\nDetails:\n- ✅ one test`);
+  assert.deepEqual(standing, {
+    topic: 'Refund part of an order.',
+    state: 'It works.',
+    waiting: 'Paul checks the text.',
+    todo: 'Say yes.',
+  });
+  assert.equal(rest.trim(), 'Details:\n- ✅ one test');
+  assert.deepEqual(readStanding('📍 Shop.\n✅ Online.\n\n⏳ Nothing.\n👉 Rien à faire.').standing, {
+    topic: 'Shop.',
+    state: 'Online.',
+  });
+  assert.deepEqual(readStanding('📍 Ready. → your OK').standing, { state: 'Ready.', waiting: 'Your OK' });
+  assert.equal(readStanding('The 📍 mark\n✅ done').standing, undefined);
 });

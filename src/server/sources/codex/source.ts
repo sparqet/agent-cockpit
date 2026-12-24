@@ -125,6 +125,7 @@ export function observeCodex(history: History, now = Date.now()): Observed | und
     agent: AGENT,
     id: history.id,
     mission: history.mission,
+    request: history.request,
     cwd: history.cwd,
     branch: history.branch,
     model: history.model,

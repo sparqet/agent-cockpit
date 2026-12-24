@@ -49,15 +49,19 @@ export interface Session {
   id: string;
   title: string;
   mission?: string;
+  /** What the whole work is for, in the words of the agent. */
+  topic?: string;
+  /** Last request of the user that tells what it is about. */
+  request?: string;
   project: string;
   cwd?: string;
   branch?: string;
   model?: string;
   status: Status;
-  /** Where it stands, in one sentence written by the agent or its application. */
+  /** Where it stands, written by the agent or its application. */
   headline?: string;
-  /** What comes next, or what it waits for, in its own words. */
-  next?: string;
+  /** What is under way elsewhere or awaited from someone, in its own words. */
+  waiting?: string;
   /** Action under way. */
   doing?: string;
   /** What it expects from the user. */

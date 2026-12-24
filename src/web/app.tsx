@@ -125,6 +125,7 @@ export function App() {
       nameOf={nameOf}
       when={ago(card.session.lastAt, now)}
       fresh={card.session.key === fresh}
+      withCard={state?.standing ?? false}
       attempt={attempt}
       onExpand={setFocused}
       onFile={setFiling}
@@ -183,9 +184,9 @@ export function App() {
       {claude?.installed && state && !state.standing && !silent && (
         <div className="banner">
           <span>
-            Demander à Claude de dire où il en est, en une ligne au début de chaque réponse ? C’est cette
-            ligne que la tuile affichera. Cela ajoute un hook à tes réglages Claude Code, et environ 300
-            tokens par message sur ton abonnement.
+            Demander à Claude d’écrire une fiche au début de chaque réponse : le sujet, où il en est, ce qu’il
+            attend, ce que tu dois faire ? C’est elle que la tuile affichera. Cela ajoute un hook à tes
+            réglages Claude Code, et environ 700 tokens par message sur ton abonnement.
           </span>
           <button className="primary" onClick={() => void askStanding(true)}>
             Activer

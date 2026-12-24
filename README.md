@@ -12,7 +12,7 @@ See each one move forward, talk to it, enlarge it with a click.
 Running several agents at once means switching between windows to find out which one is done and which
 one is stuck. Agent Cockpit puts them all on one local page, the ones that need you first.
 
-- **One glance per window.** Where it stands, what comes next, the steps done, and what it expects from you, in
+- **One glance per window.** What the work is for, where it stands, what is awaited, and what you have to do, in
   the agent's own words. No invented percentage.
 - **Answers ready to send.** The agent's proposed replies wait in the box: <kbd>Tab</kbd> takes one,
   <kbd>Tab</kbd> again the next, <kbd>Enter</kbd> sends it.
@@ -27,7 +27,7 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
 - **Your voice.** The microphone uses Claude Code's own dictation.
 - **Enlarge.** Click a window for the whole conversation, or the agent's real terminal.
 - **Any agent.** Claude, Codex, Gemini, Amp, OpenCode, Copilot, Cursor, Capy, or any command you add.
-- **No extra cost.** Watching reads local files: no model is called. Only the line Claude writes for its window,
+- **No extra cost.** Watching reads local files: no model is called. Only the card Claude writes for its window,
   if you turn it on, uses a few tokens.
 - **Your subscription only.** Claude never starts from here with a billed API key.
 
@@ -103,17 +103,24 @@ the mobile app too, and Anthropic keeps their transcript on its servers. It is o
 ### Where the texts come from
 
 The cockpit calls no model and makes nothing up. The best text for a window is one Claude writes for it. Press
-**Activer** when the cockpit offers it, and Claude starts its answers with a line such as:
+**Activer** when the cockpit offers it, and Claude starts its answers with a card, written for someone who has
+forgotten everything about the work:
 
-> 📍 Partial refunds work, but customers do not have them yet. → I need your OK to put them online.
+> - 📍 In the online shop, let customers be refunded for part of an order instead of all of it.
+> - ✅ Partial refunds work and are tested, but customers do not have them yet: the update is not online.
+> - ⏳ Paul is checking the text of the e-mail that customers will receive.
+> - 👉 Tell me if I can put the update online: the shop stays open meanwhile.
 
-The window shows that line: where things stand, then what comes next. This adds a
-[hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings, which joins a short request to each
-message you send; the same switch in the settings removes it. It costs about 300 tokens per message on your plan.
-Scripts that run Claude do not get it.
+The window shows that card: the subject, where it stands, what is awaited, and what you have to do. A session with
+something for you to do goes to **T'attendent**. **Faire le point** asks a session that has no card yet to write
+it; it counts as a message.
 
-Without that line, a window shows what the agent announced while it works, then the summary or the first words of
-its answer.
+This adds a [hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings, which joins the request to
+each message you send; the same switch in the settings removes it. It costs about 700 tokens per message on your
+plan. Scripts that run Claude do not get it.
+
+Without a card, a window shows your request, then what the agent announced while it works, or the summary or the
+first sentences of its answer.
 
 When Claude ends its turn with a question and buttons, the same buttons are in the window: one click sends the
 answer. The message Claude Code suggests next is shown in grey: press Tab to take it. For sessions that run in Claude Desktop, press **Activer** when the cockpit offers it: this adds a
@@ -152,7 +159,7 @@ Shortcuts: <kbd>Tab</kbd> ready answer, <kbd>N</kbd> new agent, <kbd>/</kbd> sea
 - The server listens on `127.0.0.1` only, and requires a secret link that the launcher opens for you.
 - Requests from other sites are refused.
 - API keys, tokens and passwords are masked in conversations. Terminals show what the agent shows.
-- Agents' files are read, never written, except your Claude Code settings if you turn on the line
+- Agents' files are read, never written, except your Claude Code settings if you turn on the card
   Claude writes for its window, or the suggestions of Claude Desktop. To uninstall, turn both off, then delete this folder, `~/.agent-cockpit` and the
   app if you added it.
 - Agents run with your own settings and permissions, as in a terminal.

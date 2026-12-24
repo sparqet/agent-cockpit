@@ -52,7 +52,7 @@ const DEMOS: Demo[] = [
     request: 'Customers should be able to get part of an order refunded.',
     feed: [
       { does: 'Run the payment tests' },
-      '📍 Partial refunds work and the tests pass. The database is not updated yet. → I need your OK to add one column.',
+      '📍 In the online shop, let customers be refunded for part of an order instead of all of it.\n✅ Partial refunds work and are tested, but customers do not have them yet: the database is not updated.',
     ],
   },
   {
@@ -67,7 +67,7 @@ const DEMOS: Demo[] = [
     helper: 'Benchmark the new ranking',
     request: 'Search takes two seconds on large catalogues. Bring it under 200 ms.',
     feed: [
-      '📍 Search went from 2.1 s to 0.6 s. → I rewrite the ranking to get under 0.2 s.',
+      '📍 Make the product search of the shop fast, even with a million products.\n✅ A search takes 0.6 s instead of 2.1 s. The goal is 0.2 s.\n⏳ I am rewriting how results are ranked, then I measure again.',
       { does: 'Rewrite the ranking query' },
       { does: 'Run the benchmark on 1M products' },
     ],
@@ -90,7 +90,7 @@ const DEMOS: Demo[] = [
     ],
     request: 'Add a dark theme that follows the system.',
     feed: [
-      '📍 The dark theme is on every page. → I check that all texts stay readable.',
+      '📍 Give the dashboard a dark theme that follows the setting of the computer.\n✅ Every page has it. Nothing is online yet.\n⏳ I am checking that all texts stay readable.',
       { does: 'src/theme/tokens.css' },
       { does: 'Check the contrast of every token pair' },
     ],

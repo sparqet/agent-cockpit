@@ -1,51 +1,50 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { SendButton } from './send-button.tsx';
 
-/** How long a button is ignored after it slid under a still pointer: the click was meant for another. */
-const SETTLE = 500;
-/** Where the user last moved the pointer. */
-const pointer = { x: NaN, y: NaN };
-window.addEventListener(
-  'pointermove',
-  ({ clientX, clientY }) => Object.assign(pointer, { x: clientX, y: clientY }),
-  { capture: true, passive: true },
-);
+const ASK_CARD = 'Fais le point sur cette session, avec sa fiche. Ne lance rien de nouveau.';
 
 interface Props {
   session: Session;
+  /** Whether Claude has been asked to write a card, which this session may not have yet. */
+  withCard?: boolean;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
 }
 
-/** The answers the agent prepared for its question, sent with one click. */
-export function Choices({ session, attempt }: Props) {
-  const slidAt = useRef(-Infinity);
+/** Messages sent with one click: the answers the agent prepared, or a request for the missing card. */
+export function Choices({ session, withCard, attempt }: Props) {
   const [busy, setBusy] = useState(false);
-  if (session.choices.length === 0 || session.reach === 'none' || session.reach === 'terminal') return null;
+  const { key, agent, status, reach, topic } = session;
+  if (reach === 'none' || reach === 'terminal') return null;
+  const lacksCard = withCard === true && agent === 'claude' && !topic && status !== 'working';
+  if (session.choices.length === 0 && !lacksCard) return null;
   const send = async (message: string) => {
     setBusy(true);
-    await attempt(() => api.send(session.key, message));
+    await attempt(() => api.send(key, message));
     setBusy(false);
   };
   return (
-    <div className="answers">
+    <div className={`answers ${session.choices.length > 0 ? 'is-asked' : ''}`}>
       {session.choices.map(({ label, message }) => (
-        <button
+        <SendButton
           key={label}
-          className="soft"
           title={message === label ? 'Envoyer cette réponse' : message}
           disabled={busy}
-          onPointerEnter={({ clientX, clientY }) => {
-            if (clientX === pointer.x && clientY === pointer.y) slidAt.current = Date.now();
-          }}
-          onClick={(event) => {
-            const byKeyboard = event.detail === 0;
-            if (byKeyboard || Date.now() - slidAt.current > SETTLE) void send(message);
-          }}
+          onSend={() => void send(message)}
         >
-          <span>{label}</span>
-        </button>
+          {label}
+        </SendButton>
       ))}
+      {lacksCard && session.choices.length === 0 && (
+        <SendButton
+          title="Demande à Claude d’écrire la fiche de cette session. Compte comme un message."
+          disabled={busy}
+          onSend={() => void send(ASK_CARD)}
+        >
+          Faire le point
+        </SendButton>
+      )}
     </div>
   );
 }

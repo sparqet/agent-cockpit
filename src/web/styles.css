@@ -360,7 +360,7 @@ kbd {
 
 .wall {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(370px, 100%), 1fr));
   gap: 10px;
 }
 
@@ -414,18 +414,18 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 4px 11px 0 12px;
+  position: relative;
+  min-height: 36px;
+  padding: 8px 13px 2px 14px;
 }
 
 .tile h2 {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .tile .icon {
@@ -434,7 +434,14 @@ kbd {
 }
 
 .tile-tools {
+  /* Over the title, so that nothing moves when they appear. */
+  position: absolute;
+  top: 6px;
+  right: 32px;
   display: none;
+  padding-left: 6px;
+  border-radius: 7px;
+  background: var(--surface);
 }
 
 .tile:hover .tile-tools,
@@ -460,7 +467,7 @@ kbd {
 
 .tile-body {
   flex: 1 0 auto;
-  padding: 0 12px 8px;
+  padding: 0 14px 11px;
   cursor: pointer;
 }
 
@@ -509,50 +516,57 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+.topic,
 .gist,
-.next span,
+.waiting span,
 .ask span {
   display: -webkit-box;
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.5;
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+
+.topic {
+  margin-top: 6px;
+  color: var(--soft);
   -webkit-line-clamp: 3;
 }
 
-.gist {
-  margin-top: 7px;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.gist.is-request {
-  color: var(--soft);
-  font-weight: 400;
-}
-
-.gist b {
+.topic b {
   color: var(--faint);
   font-weight: 500;
 }
 
-.next,
+.gist {
+  margin-top: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  -webkit-line-clamp: 8;
+}
+
+.waiting,
 .ask {
   display: flex;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 8px;
   color: var(--soft);
 }
 
 .ask {
-  color: var(--attention);
+  margin-inline: -4px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--attention) 13%, transparent);
+  color: color-mix(in srgb, var(--attention) 75%, var(--text));
 }
 
-.next svg,
+.waiting svg,
 .ask svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 
 .screen {
@@ -610,8 +624,8 @@ kbd {
 
 .feature {
   /* As wide as its windows, so that small features share a row. */
-  flex: var(--windows) 1 calc(var(--windows) * 280px + 14px);
-  max-width: calc(var(--windows) * 460px);
+  flex: var(--windows) 1 calc(var(--windows) * 380px + 14px);
+  max-width: calc(var(--windows) * 560px);
   min-width: 0;
   padding: 8px 10px 10px;
   border: 1px solid color-mix(in srgb, var(--feature) 45%, var(--line));
@@ -620,7 +634,7 @@ kbd {
 }
 
 .feature .wall {
-  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(370px, 100%), 1fr));
 }
 
 @media (width <= 760px) {
@@ -732,7 +746,7 @@ kbd {
   flex-wrap: wrap;
   gap: 6px;
   flex: none;
-  padding: 0 12px 9px;
+  padding: 0 14px 11px;
 }
 
 .answers .soft {
@@ -747,7 +761,7 @@ kbd {
   text-overflow: ellipsis;
 }
 
-.answers .soft:first-child {
+.answers.is-asked .soft:first-child {
   border-color: var(--attention);
 }
 

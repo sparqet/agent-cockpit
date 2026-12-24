@@ -137,6 +137,7 @@ function taskNotification(history: History, text: string): void {
 function spoke(history: History, text: string): void {
   const { standing, rest } = readStanding(text);
   if (standing || history.turn === 'user') history.standing = standing;
+  history.topic = standing?.topic ?? history.topic;
   agentSaid(history, rest);
 }
 

@@ -1,6 +1,16 @@
 import type { Choice, Lead, PullRequest, SubAgent, Task } from '../../shared/types.ts';
 import { closingQuestion, headline, oneLine } from '../lib/redact.ts';
 
+/** Where the work stands, as the agent wrote it for the wall. */
+export interface Standing {
+  topic?: string;
+  state?: string;
+  /** What is under way elsewhere, or awaited from someone. */
+  waiting?: string;
+  /** What the user has to do. */
+  todo?: string;
+}
+
 /** Summary of a conversation file, built line by line and stored between two runs. */
 export interface History {
   id: string;
@@ -13,6 +23,8 @@ export interface History {
   promptId?: string;
   /** Last request of the user. */
   mission?: string;
+  /** Last one long enough to tell what it is about. */
+  request?: string;
   model?: string;
   startedAt?: number;
   lastAt: number;
@@ -23,8 +35,10 @@ export interface History {
   prompt?: { id: string; text: string };
   /** Last thing the agent said, in one sentence. */
   said?: string;
-  /** Where it said the work stands, for the request under way. */
-  standing?: { now: string; next?: string };
+  /** Its last card, for the request under way. */
+  standing?: Standing;
+  /** Subject of the whole work, which stays from one request to the next. */
+  topic?: string;
   /** What it announced it would do for the request under way. */
   plan?: string;
   /** Last action it described. */
@@ -46,6 +60,8 @@ export interface History {
 }
 
 const MAX_SUB_AGENTS = 40;
+/** « Yes, go on » says nothing of the work. */
+const TELLING = 25;
 
 export function emptyHistory(id: string): History {
   return {
@@ -84,6 +100,7 @@ export function pushSubAgent(history: History, agent: SubAgent): void {
 /** Starts a new request: what was said and proposed before belongs to the previous one. */
 export function newMission(history: History, text: string): void {
   history.mission = oneLine(text, 280);
+  if (history.mission.length >= TELLING) history.request = history.mission;
   history.prompt = undefined;
   history.error = undefined;
   history.said = undefined;

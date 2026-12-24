@@ -15,6 +15,8 @@ export interface Observed {
   id: string;
   title?: string;
   mission?: string;
+  topic?: string;
+  request?: string;
   cwd?: string;
   /** owner/name, when the source knows the repository without a local folder. */
   repo?: string;
@@ -22,7 +24,7 @@ export interface Observed {
   model?: string;
   status: Status;
   headline?: string;
-  next?: string;
+  waiting?: string;
   doing?: string;
   ask?: string;
   replies?: string[];

@@ -1,4 +1,4 @@
-import { ArrowRight, Check, FolderPlus, Hand, Maximize2, Pin, Undo2 } from 'lucide-react';
+import { Check, FolderPlus, Hand, Hourglass, Maximize2, Pin, Undo2 } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -20,6 +20,8 @@ interface Props {
   when: string;
   /** Set for a moment after the user acted on this window, or opened it. */
   fresh: boolean;
+  /** Whether Claude has been asked to write the card of each session. */
+  withCard: boolean;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
   onExpand: (key: string) => void;
   /** Asks which feature this session belongs to. */
@@ -28,35 +30,42 @@ interface Props {
   onDrag: (session?: Session) => void;
 }
 
-/** Where things stand, readable at a glance: how far it got, what comes next, what is expected. */
+/** A card to read without knowing anything of the work: its subject, where it stands, what is expected. */
 function Gist({ session }: { session: Session }) {
-  const { status, terminal, mission, headline, next, doing, tasks, ask } = session;
+  const { status, terminal, title, mission, topic, headline, waiting, doing, tasks, ask } = session;
   if (terminal?.screen && !headline) {
     const lines = terminal.screen.filter((line) => line.trim() !== '').slice(-SCREEN_LINES);
     return <pre className="screen">{lines.join('\n') || 'Démarrage…'}</pre>;
   }
-  const news = headline === ask ? undefined : headline;
-  // What is expected from the user comes next; a declared step says more than the action under way.
-  const following = ask ? undefined : (next ?? (tasks.length === 0 ? doing : undefined));
+  const state = headline === ask ? undefined : headline;
+  const request = session.request ?? mission;
+  // A declared step says more than the action under way.
+  const elsewhere = waiting ?? (tasks.length === 0 ? doing : undefined);
   return (
     <>
-      {news && <p className="gist">{news}</p>}
-      {!headline && mission && (
-        <p className="gist is-request">
-          <b>Toi</b> {mission}
+      {topic ? (
+        <p className="topic">{topic}</p>
+      ) : (
+        request &&
+        request !== title && (
+          <p className="topic">
+            <b>Ta demande :</b> {request}
+          </p>
+        )
+      )}
+      {(state || !ask) && (
+        <p className="gist">
+          {state ?? (status === 'working' ? 'Au travail' : 'Clique pour lire la conversation')}
         </p>
       )}
-      {!headline && !mission && !ask && (
-        <p className="gist">{status === 'working' ? 'Au travail' : 'Clique pour lire'}</p>
-      )}
-      {following && (
-        <p className="next">
-          <ArrowRight size={13} /> <span>{following}</span>
+      {elsewhere && elsewhere !== ask && (
+        <p className="waiting">
+          <Hourglass size={13} /> <span>{elsewhere}</span>
         </p>
       )}
       {ask && (
         <p className="ask">
-          <Hand size={13} /> <span>{ask}</span>
+          <Hand size={14} /> <span>{ask}</span>
         </p>
       )}
       <Progress tasks={tasks} />
@@ -65,7 +74,7 @@ function Gist({ session }: { session: Session }) {
 }
 
 /** One small window: who works, on what, how far it got, and a way to answer. */
-function TileView({ card, nameOf, when, fresh, attempt, onExpand, onFile, onDrag }: Props) {
+function TileView({ card, nameOf, when, fresh, withCard, attempt, onExpand, onFile, onDrag }: Props) {
   const { session, threads, status } = card;
   const pr = session.pullRequests.at(-1);
   const expand = () => onExpand(session.key);
@@ -119,7 +128,7 @@ function TileView({ card, nameOf, when, fresh, attempt, onExpand, onFile, onDrag
         <Gist session={session} />
       </div>
       <Threads threads={threads.slice(0, MAX_THREADS)} nameOf={nameOf} onOpen={onExpand} />
-      <Choices session={session} attempt={attempt} />
+      <Choices session={session} withCard={withCard} attempt={attempt} />
       <Composer session={session} attempt={attempt} onExpand={expand} />
     </article>
   );
@@ -132,5 +141,6 @@ export const Tile = memo(
     sameCard(before.card, after.card) &&
     before.when === after.when &&
     before.fresh === after.fresh &&
+    before.withCard === after.withCard &&
     before.nameOf === after.nameOf,
 );

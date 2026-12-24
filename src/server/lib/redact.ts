@@ -40,13 +40,18 @@ export function plain(markdown: string): string {
     .replace(/(\*\*|__|`)/g, '');
 }
 
-/** Start of a message, where agents say what matters: a very short sentence does not stand alone. */
+const OPENING = 380;
+
+/** Start of a message, where agents say what matters: as many whole sentences as a window holds. */
 export function headline(markdown: string): string {
   const text = plain(markdown)
     .replace(/\s*:?\s*https?:\/\/\S+/g, '')
-    .replace(/^\s*(•\s+)?/, '');
-  const sentence = /^[\s\S]{60,}?([.!?…](?=\s|$)|(?=\n))/.exec(text)?.[0] ?? text;
-  return oneLine(sentence, 220);
+    .replace(/^\s*(•\s+)?/, '')
+    .replace(/([^\s.!?…:;,])\s*\n\s*\n/g, '$1. ');
+  const line = oneLine(text, Infinity);
+  if (line.length <= OPENING) return line;
+  const sentences = /^[\s\S]{60,}[.!?…](?=\s)/.exec(line.slice(0, OPENING))?.[0];
+  return sentences ?? clip(line, OPENING);
 }
 
 /** Question a message ends with, if any. */

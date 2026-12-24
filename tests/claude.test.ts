@@ -139,7 +139,7 @@ test('a running process has the last word on the status', () => {
   assert.equal(judge({ history, desktop: desktop({ summary }), live }).status, 'working');
   const { status, headline, ask } = judge({ history, desktop: desktop({ summary }) });
   assert.deepEqual([status, headline, ask], ['attention', 'ok', 'Choose']);
-  const told = read([said(1, 'Go'), answered(2, [text('📍 It is ready. → your OK, please.')])]);
+  const told = read([said(1, 'Go'), answered(2, [text('📍 Shop.\n✅ It is ready.\n👉 your OK, please.')])]);
   assert.equal(judge({ history: told, desktop: desktop({ summary }) }).ask, 'Your OK, please.');
   assert.equal(judge({ history, live: { ...live, status: 'waiting' } }).status, 'attention');
   assert.equal(judge({ history }).status, 'done');
@@ -254,26 +254,34 @@ test('a question and its answer read as a conversation', () => {
   );
 });
 
-test('a window says where the work stands: what the agent wrote for it, then its plan or its words', () => {
-  const request = said(1, 'Fix it');
-  const planned = answered(
-    2,
-    [tool('p', 'mcp__ccd_turn__update_plan', { intro: 'I look, then fix.', items: [] })],
-    null,
-  );
+test('a window shows the card of the agent, then its plan or its words', () => {
+  const request = said(1, 'Fix the total of the invoices');
+  const intro = 'I look, then fix.';
+  const planned = answered(2, [tool('p', PLAN, { intro, items: [] })], null);
   const remark = answered(3, [text('Hm, odd.')], 'tool_use');
-  const step = answered(4, [text('📍 The cause is known. → I write the fix.')], 'tool_use');
-  const end = answered(5, [text('📍 The bug is fixed. → You can try it.\n\nLong answer.')]);
-  const live = { sessionId: 'x', status: 'busy' } as unknown as Facts['live'];
+  const step = answered(4, [text('📍 Invoices.\n✅ The cause is known.\n⏳ Paul looks.')], 'tool_use');
+  const end = answered(5, [
+    text('- 📍 Invoices.\n- ✅ The total is right.\n- 👉 Tell Paul.\n\nLong answer.'),
+  ]);
+  const live = { id: 's1', status: 'busy' as const };
   const at = (entries: object[], busy = true) => {
-    const { headline, next } = judge({ history: read(entries), live: busy ? live : undefined });
-    return [headline, next];
+    const facts: Facts = { history: read(entries), live: busy ? live : undefined };
+    const { status, headline, waiting, ask } = judge(facts);
+    return [status, headline, waiting, ask];
   };
-  assert.deepEqual(at([request, planned, remark]), ['I look, then fix.', undefined]);
-  assert.deepEqual(at([request, planned, remark, step]), ['The cause is known.', 'I write the fix.']);
-  assert.deepEqual(at([request, step, end], false), ['The bug is fixed.', 'You can try it.']);
-  assert.deepEqual(at([request, step, answered(5, [text('Fixed.')])], false), ['Fixed.', undefined]);
-  assert.deepEqual(at([request, step, end, said(6, 'Next')]), [undefined, undefined]);
+  assert.deepEqual(at([request, planned, remark]), ['working', intro, undefined, undefined]);
+  const working = at([request, planned, remark, step]);
+  assert.deepEqual(working, ['working', 'The cause is known.', 'Paul looks.', undefined]);
+  assert.deepEqual(at([request, step, end], false), [
+    'attention',
+    'The total is right.',
+    undefined,
+    'Tell Paul.',
+  ]);
+  assert.deepEqual(at([request, step, answered(5, [text('Fixed.')])], false)[1], 'Fixed.');
+  // The subject and the request that explains it outlive a short answer of the user.
+  const { topic, request: asked, standing } = read([request, end, said(6, 'Yes')]);
+  assert.deepEqual([topic, asked, standing], ['Invoices.', 'Fix the total of the invoices', undefined]);
 });
 
 test('names actions as a person would', () => {

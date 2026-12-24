@@ -39,19 +39,21 @@ function closingOf({ history, desktop }: Facts): Closing | undefined {
   return closing && closing.after === history?.answerId ? closing : undefined;
 }
 
-type Judgement = Pick<Observed, 'status' | 'headline' | 'next' | 'ask'>;
+type Judgement = Pick<Observed, 'status' | 'headline' | 'waiting' | 'ask'>;
 
 /** State of a session, from the most to the least authoritative evidence. */
 export function judge(facts: Facts): Judgement {
   const { history, desktop, live } = facts;
   const said = history?.said;
-  const { now, next } = history?.standing ?? {};
+  const { state, waiting, todo } = history?.standing ?? {};
   if (live?.status === 'waiting') {
-    const waiting = WAITING[live.waitingFor ?? ''] ?? 'Attend ton intervention';
-    return { status: 'attention', headline: now ?? said, ask: history?.prompt?.text ?? waiting };
+    const prompt = WAITING[live.waitingFor ?? ''] ?? 'Attend ton intervention';
+    return { status: 'attention', headline: state ?? said, ask: history?.prompt?.text ?? prompt };
   }
-  // Remarks made along the way mean little on their own; what it set out to do is clearer.
-  if (live?.status === 'busy') return { status: 'working', headline: now ?? history?.plan ?? said, next };
+  if (live?.status === 'busy') {
+    // Remarks made along the way mean little on their own; what it set out to do is clearer.
+    return { status: 'working', headline: state ?? history?.plan ?? said, waiting };
+  }
 
   const lastAt = Math.max(history?.lastAt ?? 0, desktop?.lastActivityAt ?? 0);
   const recentError = (desktop?.errorAt ?? 0) >= lastAt - 60_000 ? desktop?.error : undefined;
@@ -61,18 +63,18 @@ export function judge(facts: Facts): Judgement {
 
   const summary = desktop?.summary;
   const closing = closingOf(facts);
-  const question = closing?.ask ?? history?.question;
+  // The card tells what to do to someone who forgot the rest; a question alone needs the conversation.
+  const ask = todo ?? closing?.ask ?? history?.question;
   // The app's own note comes last: it is a few keywords, often in English.
-  const headline = now ?? closing?.recap ?? said ?? (summary?.detail || undefined);
+  const headline = state ?? closing?.recap ?? said ?? (summary?.detail || undefined);
+  const found = { headline, waiting, ask };
   if (summary?.category === 'blocked') {
-    return { status: 'attention', headline, next, ask: question ?? next ?? (summary.action || undefined) };
+    return { status: 'attention', ...found, ask: ask ?? waiting ?? (summary.action || undefined) };
   }
-  if (closing?.choices.length) return { status: 'attention', headline, next, ask: question };
-  if (summary) return { status: 'done', headline, next, ask: question };
+  if (todo || closing?.choices.length) return { status: 'attention', ...found };
+  if (summary) return { status: 'done', ...found };
   if (history?.turn === 'agent') return { status: 'idle', headline: 'Interrompue avant la fin' };
-  if (history?.mission) {
-    return { status: 'done', headline, next, ask: question };
-  }
+  if (history?.mission) return { status: 'done', ...found };
   return { status: live ? 'idle' : 'unknown' };
 }
 
@@ -116,7 +118,7 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
   const { history, desktop, live } = facts;
   if (!desktop && !live && isHelperRun(history)) return undefined;
   if (desktop?.archived && !live) return undefined;
-  const { status, headline, next, ask } = judge(facts);
+  const { status, headline, waiting, ask } = judge(facts);
   const tasks = settleTasks(history?.tasks ?? [], status);
   const running = live !== undefined && live.status !== 'unknown';
   const pullRequests = [...(desktop?.pullRequests ?? [])];
@@ -128,12 +130,14 @@ export function observeClaude(id: string, facts: Facts): Observed | undefined {
     id,
     title: desktop?.title ?? history?.title ?? live?.name,
     mission: history?.mission,
+    topic: history?.topic,
+    request: history?.request,
     cwd: desktop?.cwd ?? history?.cwd ?? live?.cwd,
     branch: desktop?.branch ?? history?.branch,
     model: history?.model ?? desktop?.model,
     status,
     headline,
-    next,
+    waiting,
     doing: status === 'working' ? history?.doing : undefined,
     ask,
     ...proposals(facts, status),
