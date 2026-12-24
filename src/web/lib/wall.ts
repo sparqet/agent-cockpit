@@ -1,4 +1,4 @@
-import type { Feature, Session, Status, SubAgent } from '../../shared/types.ts';
+import type { Feature, Session, Status, SubAgent, ChatItem } from '../../shared/types.ts';
 
 const HOUR = 60 * 60_000;
 const RECENT = 24 * HOUR;
@@ -143,4 +143,45 @@ export function latestAgents(agents: SubAgent[]): SubAgent[] {
   const over = agents.filter(({ status }) => status !== 'running');
   const room = Math.max(MAX_AGENTS - running.length, 0);
   return [...running.slice(-MAX_AGENTS), ...(room > 0 ? over.slice(-room) : [])];
+}
+
+/** A run of actions is folded from this many on: the reader came for what the agent said. */
+const FOLDED_FROM = 4;
+
+/** Several actions in a row, shown as one line that opens. The last one stays in sight. */
+export interface Calls {
+  id: string;
+  calls: ChatItem[];
+}
+
+/** A conversation with its long runs of actions folded. */
+export function foldCalls(items: ChatItem[]): (ChatItem | Calls)[] {
+  const folded: (ChatItem | Calls)[] = [];
+  let run: ChatItem[] = [];
+  const close = () => {
+    const [first] = run;
+    if (first && run.length >= FOLDED_FROM) {
+      // Named after its first action: the run keeps its line, open or not, while it grows.
+      folded.push({ id: `calls-${first.id}`, calls: run.slice(0, -1) }, ...run.slice(-1));
+    } else {
+      folded.push(...run);
+    }
+    run = [];
+  };
+  for (const item of items) {
+    if (item.tool) {
+      run.push(item);
+      continue;
+    }
+    close();
+    folded.push(item);
+  }
+  close();
+  return folded;
+}
+
+/** « 7 actions », « 7 actions, dont 1 en échec » */
+export function countCalls(calls: ChatItem[]): string {
+  const failed = calls.filter(({ tool }) => tool?.failed).length;
+  return `${calls.length} actions${failed > 0 ? `, dont ${failed} en échec` : ''}`;
 }

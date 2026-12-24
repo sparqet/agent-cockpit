@@ -88,6 +88,7 @@ export async function startCockpit(): Promise<Cockpit> {
     stop: async () => {
       for (const source of sources) source.stop();
       terminals.closeAll();
+      actions.stopScribe();
       await app.close();
       store.close();
     },

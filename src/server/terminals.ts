@@ -17,8 +17,6 @@ export const REMOTE_CONTROL = '--remote-control';
 const QUIET = 4000;
 /** An agent that stops this early failed to start: its window stays so that the reason can be read. */
 const FAILED_START = 8000;
-/** What Claude Code writes under its prompt while it listens. */
-const LISTENING = /● REC|listening…/;
 
 interface Options {
   agent: string;
@@ -26,6 +24,8 @@ interface Options {
   cwd: string;
   /** Session shown by this terminal, when it is known from the start. */
   key?: string;
+  /** Variables added to the agent's environment. */
+  env?: Record<string, string>;
 }
 
 /** One agent running in the cockpit, in a real terminal. */
@@ -35,9 +35,9 @@ export class AgentTerminal {
   readonly cwd: string;
   readonly startedAt = Date.now();
   key: string;
-  listening = false;
   /** Set when the program stopped right after it was started. */
   failed = false;
+  exited = false;
   readonly #pty: IPty;
   readonly #screen = new headless.Terminal({
     cols: COLUMNS,
@@ -67,13 +67,13 @@ export class AgentTerminal {
       cols: COLUMNS,
       rows: ROWS,
       cwd: options.cwd,
-      env: { ...agentEnv(), COLORTERM: 'truecolor' },
+      env: { ...agentEnv(), COLORTERM: 'truecolor', ...options.env },
     });
     this.#pty.onData((data) => this.#receive(data));
     this.#pty.onExit(({ exitCode }) => {
       clearTimeout(this.#reporting);
       clearTimeout(this.#quieting);
-      this.listening = false;
+      this.exited = true;
       this.failed = exitCode !== 0 && Date.now() - this.startedAt < FAILED_START;
       onExit();
     });
@@ -123,9 +123,19 @@ export class AgentTerminal {
     return lines;
   }
 
+  /** Everything on screen, as text. */
+  screen(): string {
+    const buffer = this.#screen.buffer.active;
+    const rows: string[] = [];
+    for (let row = buffer.baseY; row < buffer.baseY + this.#screen.rows; row++) {
+      rows.push(buffer.getLine(row)?.translateToString(true) ?? '');
+    }
+    return rows.join('\n');
+  }
+
   kill(): void {
     this.#viewers.clear();
-    if (!this.failed) this.#pty.kill();
+    if (!this.failed && !this.exited) this.#pty.kill();
   }
 
   #receive(data: string): void {
@@ -134,7 +144,6 @@ export class AgentTerminal {
     for (const viewer of this.#viewers) viewer(data);
     this.#reporting ??= setTimeout(() => {
       this.#reporting = undefined;
-      this.listening = LISTENING.test(this.lines().join('\n'));
       this.#onChange();
     }, REPORT_EVERY);
     clearTimeout(this.#quieting);

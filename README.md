@@ -35,7 +35,11 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
 - **Names you choose.** The pencil renames a session. A Claude session is renamed with Claude's own command, so
   Claude Desktop shows the new name too; it calls no model. Other agents' sessions are renamed in the cockpit.
 - **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.
-- **Your voice.** The microphone uses Claude Code's own dictation.
+- **Your voice, without leaving the page.** The microphone of every window, whatever its agent, uses Claude
+  Code's own dictation: click it, speak, click again, and your words are written in the box. Nothing leaves
+  until you press <kbd>Enter</kbd>. <kbd>Esc</kbd> forgets what you were saying.
+- **All your sessions beside the one you read.** An enlarged session has the wall as a list on its left: one
+  click shows another. Long runs of actions are folded into one line, so that you read what the agent said.
 - **Enlarge.** Click a window: it grows from its place and shows the whole conversation, or the agent's real
   terminal. A new answer is written out as it would be in Claude. One thin line unfolds the summary shown on the
   wall, and asks for a fresh one.
@@ -100,7 +104,7 @@ your password or your tokens.
 | Send from the small window     | ✅          | ✅ when it is stopped | ✅                  | –            |
 | Summary with the four marks    | ✅          | –                     | ✅ once asked       | –            |
 | Its real terminal              | ✅          | ✅                    | –                   | ✅           |
-| Its own voice dictation        | ✅          | –                     | –                   | –            |
+| Dictation with Claude's voice  | ✅          | ✅ when it is stopped | ✅                  | –            |
 
 "Other agents" show their terminal screen in the small window and are answered in the enlarged one.
 
@@ -174,8 +178,9 @@ the same switch removes it. Suggestions count slightly toward your plan, as in a
 - **Not from the cockpit yet:** stopping a session that runs in Claude Desktop, answering its permission
   requests, and attaching a file or an image to a message. Press **Ouvrir dans Claude** for these.
 - **Claude cloud sessions** (claude.ai/code) are not listed: Anthropic documents no way to do it.
-- **Voice** needs a Claude subscription and the microphone permission for the app that started the cockpit:
-  your terminal, or Agent Cockpit itself.
+- **Voice** needs Claude Code signed in with a Claude subscription, and the microphone permission for the app
+  that started the cockpit: your terminal, or Agent Cockpit itself. The words appear when you stop, not while
+  you speak, and the first use takes a few seconds: Claude Code starts.
 - **Titles and end-of-turn states** come from files internal to Claude Desktop. If a release changes them, the
   cockpit falls back to what Claude Code reports.
 - **Agents started here stop with the cockpit.** Closing the page is fine. Their conversations are kept and
@@ -196,7 +201,15 @@ the same switch removes it. Suggestions count slightly toward your plan, as in a
 Claude Code dictates in the language it answers in. When you have not chosen one, the cockpit sets it for its
 own windows; your Claude settings are not modified.
 
-Shortcuts: <kbd>Tab</kbd> ready answer, <kbd>N</kbd> new agent, <kbd>/</kbd> search, <kbd>Esc</kbd> close.
+To dictate, the cockpit keeps one Claude Code that only listens: no tool, no connected server, and nothing is
+ever sent to it, so no model is called. The cockpit holds its dictation key, then takes the words from its
+prompt with Claude Code's own shortcut that opens a prompt in a text editor. Your audio goes to Anthropic for
+transcription, as with any Claude Code dictation, which
+[uses neither messages nor tokens](https://code.claude.com/docs/en/voice-dictation). That Claude Code is not
+shown on the wall and stops after ten minutes without use.
+
+Shortcuts: <kbd>Tab</kbd> ready answer, <kbd>N</kbd> new agent, <kbd>/</kbd> search, <kbd>Esc</kbd> close,
+<kbd>Alt</kbd>+<kbd>M</kbd> microphone, <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> previous and next session.
 
 ## Privacy and safety
 

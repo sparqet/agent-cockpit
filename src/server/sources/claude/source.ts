@@ -170,6 +170,7 @@ export class ClaudeSource implements Source {
   readonly suggestions: Suggestions;
   readonly standing: UserHook;
   #sink?: Sink;
+  readonly #hidden = new Set<string>();
 
   constructor(paths: Omit<Paths, 'codex'>, store: Store, events: ClaudeEvents) {
     this.#index = new HistoryIndex(
@@ -235,7 +236,14 @@ export class ClaudeSource implements Source {
     return this.#facts.get(id)?.live?.status;
   }
 
+  /** A Claude Code that the cockpit runs for itself is not a conversation. */
+  hide(id: string): void {
+    this.#hidden.add(id);
+    this.#sink?.remove(sessionKey(AGENT, id));
+  }
+
   #merge(id: string, patch: Partial<Facts>): void {
+    if (this.#hidden.has(id)) return;
     const facts = { ...this.#facts.get(id), ...patch };
     this.#facts.set(id, facts);
     const session = observeClaude(id, facts);

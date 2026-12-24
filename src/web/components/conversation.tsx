@@ -1,4 +1,4 @@
-import { ArrowDown, Check, Copy, Image } from 'lucide-react';
+import { ArrowDown, Check, ChevronRight, Copy, Image } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -6,6 +6,7 @@ import type { ChatItem } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { onMessages } from '../lib/cockpit.ts';
 import { prefersStill, useNow } from '../lib/hooks.ts';
+import { countCalls, foldCalls } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 
 const NEAR_BOTTOM = 120;
@@ -249,9 +250,20 @@ export function Conversation({ sessionKey, outgoing, agent, working }: Props) {
             {loadingOlder ? 'Lecture…' : 'Messages précédents'}
           </button>
         )}
-        {shown.map((item) => (
-          <Item key={item.id} item={item} fresh={first !== undefined && !first.has(item.id)} />
-        ))}
+        {foldCalls(shown).map((entry) =>
+          'calls' in entry ? (
+            <details key={entry.id} className="calls">
+              <summary>
+                <ChevronRight size={12} /> {countCalls(entry.calls)}
+              </summary>
+              {entry.calls.map((item) => (
+                <Item key={item.id} item={item} fresh={false} />
+              ))}
+            </details>
+          ) : (
+            <Item key={entry.id} item={entry} fresh={first !== undefined && !first.has(entry.id)} />
+          ),
+        )}
         {leaving.map(({ at, text }) => (
           <div key={at} className="message user is-leaving">
             {text}

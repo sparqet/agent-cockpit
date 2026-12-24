@@ -1,7 +1,8 @@
-import { ArrowUp, ExternalLink, Mic, Square, SquareTerminal } from 'lucide-react';
+import { ArrowUp, ExternalLink, LoaderCircle, Mic, Square, SquareTerminal } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { heard, listen, quiet, useDictation } from '../lib/dictation.ts';
 import { rememberSent, sentTo, useDraft } from '../lib/hooks.ts';
 
 interface Props {
@@ -28,8 +29,10 @@ export function Composer(props: Props) {
   const [busy, setBusy] = useState(false);
   const [gone, setGone] = useState<{ text: string; arrived: boolean }>();
   const box = useRef<HTMLTextAreaElement>(null);
-  const { reach, terminal, replies } = session;
-  const listening = terminal?.listening === true;
+  const { reach, replies } = session;
+  const dictation = useDictation(session.key);
+  const listening = dictation === 'listening';
+  const waiting = dictation === 'starting' || dictation === 'writing';
 
   const perform = async (action: () => Promise<{ key: string }>) => {
     setBusy(true);
@@ -59,6 +62,17 @@ export function Composer(props: Props) {
       onUnsent?.(message);
     }
   };
+  // The words are written after what the box holds, and wait there: nothing leaves without Enter.
+  const dictate = async () => {
+    if (!listening) {
+      // The box keeps the keyboard: Escape there forgets what is being said.
+      box.current?.focus();
+      return void attempt(async () => void (await listen(session.key)));
+    }
+    const said = await heard().catch(() => '');
+    if (said) setText(text.trim() ? `${text.trimEnd()} ${said}` : said);
+    box.current?.focus();
+  };
   // Tab writes the first ready message, then the next one. After the last, it moves on as usual.
   const nextReply = text === '' ? replies[0] : replies[replies.indexOf(text) + 1 || replies.length];
   const takeReply = () => {
@@ -67,6 +81,16 @@ export function Composer(props: Props) {
     box.current?.focus();
   };
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.altKey && event.code === 'KeyM' && dictation !== 'elsewhere' && !waiting) {
+      event.preventDefault();
+      void dictate();
+      return;
+    }
+    if (event.key === 'Escape' && dictation && dictation !== 'elsewhere') {
+      event.stopPropagation();
+      quiet();
+      return;
+    }
     const accepts = event.key === 'Tab' ? !event.shiftKey : event.key === 'ArrowRight' && text === '';
     if (accepts && nextReply) {
       event.preventDefault();
@@ -104,7 +128,14 @@ export function Composer(props: Props) {
       </div>
     );
   }
-  const placeholder = listening ? 'Je t’écoute… appuie encore pour envoyer' : (replies[0] ?? 'Écrire…');
+  const placeholder =
+    dictation === 'starting'
+      ? 'Le micro s’allume…'
+      : listening
+        ? 'Je t’écoute… clique sur le micro quand tu as fini'
+        : dictation === 'writing'
+          ? 'J’écris ce que tu as dit…'
+          : (replies[0] ?? 'Écrire…');
   return (
     <div className={`composer ${listening ? 'is-listening' : ''} ${replies[0] ? 'has-reply' : ''}`}>
       {bubble && gone && <p className={`sent ${gone.arrived ? 'has-arrived' : ''}`}>{gone.text}</p>}
@@ -115,12 +146,12 @@ export function Composer(props: Props) {
         placeholder={placeholder}
         title={reach === 'desktop' ? 'Envoyé dans cette même session, dans Claude Desktop' : undefined}
         aria-label={`Message pour ${session.title}`}
-        disabled={busy || listening}
+        readOnly={busy || listening || waiting}
         autoFocus={autoFocus}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
       />
-      {nextReply && !listening && !busy && (
+      {nextReply && !dictation && !busy && (
         <button
           className="tab-key"
           title={text ? 'Autre réponse proposée' : 'Prendre cette réponse, puis Entrée pour l’envoyer'}
@@ -138,24 +169,20 @@ export function Composer(props: Props) {
           <Square size={13} fill="currentColor" />
         </button>
       )}
-      {session.canDictate && !text && (
+      {!busy && (
         <button
-          className={`icon mic ${listening ? 'on' : ''}`}
-          title={listening ? 'Arrêter et envoyer' : 'Parler avec le vocal de Claude'}
-          disabled={busy}
-          onClick={() => void perform(() => api.act(session.key, 'dictate'))}
+          className={`icon mic ${dictation === 'listening' ? 'on' : ''} ${waiting ? 'is-waiting' : ''}`}
+          title={
+            dictation === 'listening'
+              ? 'Arrêter : ce que tu as dit s’écrit ici (Échap pour l’oublier)'
+              : dictation === 'elsewhere'
+                ? 'Le micro écoute pour une autre session'
+                : 'Dicter avec le vocal de Claude, sans quitter cette page (Alt+M)'
+          }
+          disabled={waiting || dictation === 'elsewhere'}
+          onClick={() => void dictate()}
         >
-          <Mic size={15} />
-        </button>
-      )}
-      {reach === 'desktop' && !text && (
-        <button
-          className="icon mic"
-          title="Parler : ouvre cette session dans Claude, où se trouve son micro"
-          disabled={busy}
-          onClick={() => void perform(() => api.act(session.key, 'open'))}
-        >
-          <Mic size={15} />
+          {waiting ? <LoaderCircle size={15} /> : <Mic size={15} />}
         </button>
       )}
       {text && (

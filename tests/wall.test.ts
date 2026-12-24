@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Session } from '../src/shared/types.ts';
-import { countAgents, inFeatures, inSections, latestAgents, toCards } from '../src/web/lib/wall.ts';
+import {
+  countAgents,
+  countCalls,
+  foldCalls,
+  inFeatures,
+  inSections,
+  latestAgents,
+  toCards,
+} from '../src/web/lib/wall.ts';
 
 const session = (key: string, patch: Partial<Session> = {}) =>
   ({ key, status: 'done', leads: [], pinned: false, lastAt: 0, ...patch }) as unknown as Session;
@@ -71,4 +79,23 @@ test('counts the agents a thread gave work to, those at work first', () => {
     latestAgents([...done, agent('x', 'running')]).map(({ id }) => id),
     ['x', 'c', 'd', 'e', 'f', 'g', 'h', 'i'],
   );
+});
+
+test('folds a long run of actions and keeps the last one in sight', () => {
+  const call = (id: string, failed = false) => ({
+    id,
+    role: 'tool' as const,
+    tool: { name: 'Terminal', summary: id, done: true, failed },
+  });
+  const say = (id: string) => ({ id, role: 'agent' as const, text: id });
+  const short = [say('a'), call('c1'), call('c2'), call('c3'), say('b')];
+  assert.deepEqual(foldCalls(short), short);
+  const long = [say('a'), call('c1'), call('c2', true), call('c3'), call('c4'), say('b'), call('c5')];
+  const folded = foldCalls(long);
+  assert.deepEqual(
+    folded.map((entry) => ('calls' in entry ? `${entry.id}:${entry.calls.length}` : entry.id)),
+    ['a', 'calls-c1:3', 'c4', 'b', 'c5'],
+  );
+  const [, run] = folded;
+  assert.equal(run && 'calls' in run && countCalls(run.calls), '3 actions, dont 1 en échec');
 });

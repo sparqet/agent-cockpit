@@ -209,6 +209,12 @@ export function reduceClaude(history: History, entry: Json): void {
   const at = asTime(entry.timestamp);
   if (at === undefined || entry.isSidechain === true) return;
   if (entry.type === 'attachment') {
+    // A background sub-agent that ends is announced this way, between two turns.
+    const queued = asString(asObject(entry.attachment)?.prompt);
+    if (queued?.includes('<task-notification>')) {
+      taskNotification(history, queued);
+      return;
+    }
     // The request sent while the agent works is the latest one too.
     const text = userMessage(entry)?.text;
     if (text) asked(history, text);

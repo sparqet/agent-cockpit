@@ -333,3 +333,28 @@ test('a conversation joins each tool call with its result', () => {
   assert.equal(items[2]?.tool?.output, 'a.txt');
   assert.equal(items[2]?.tool?.done, true);
 });
+
+test('a sub-agent sent to the background is at work until its end is announced', () => {
+  const launched = {
+    ...said(3, ''),
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'Launched.' }] },
+    toolUseResult: { status: 'async_launched' },
+  };
+  const ended = {
+    type: 'attachment',
+    timestamp: said(4, '').timestamp,
+    attachment: {
+      type: 'queued_command',
+      prompt:
+        '<task-notification>\n<tool-use-id>t1</tool-use-id>\n<status>completed</status>\n</task-notification>',
+    },
+  };
+  const start = [said(1, 'Go'), answered(2, [tool('t1', 'Agent', { description: 'Read the docs' })], null)];
+  assert.deepEqual(read([...start, launched]).subAgents, [
+    { id: 't1', title: 'Read the docs', status: 'running' },
+  ]);
+  const after = read([...start, launched, ended]);
+  assert.deepEqual(after.subAgents, [{ id: 't1', title: 'Read the docs', status: 'done' }]);
+  // The announcement is not something the user asked.
+  assert.equal(after.request ?? after.mission, 'Go');
+});

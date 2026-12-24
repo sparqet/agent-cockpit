@@ -20,7 +20,9 @@ export const api = {
     call<ChatPage>('GET', `${session(key)}/messages${before ? `?before=${before}` : ''}`),
   send: (key: string, text: string): Target =>
     whileLeaving(key, () => call('POST', `${session(key)}/send`, { text })),
-  act: (key: string, action: 'dictate' | 'resume' | 'interrupt' | 'stop' | 'open' | 'share'): Target =>
+  dictation: (step: 'listen' | 'heard' | 'quiet', key?: string) =>
+    call<{ text: string }>('POST', '/dictation', { step, key }),
+  act: (key: string, action: 'resume' | 'interrupt' | 'stop' | 'open' | 'share'): Target =>
     call('POST', `${session(key)}/${action}`, {}),
   mark: (key: string, marks: { pinned?: boolean; settled?: boolean }) => call('PATCH', session(key), marks),
   rename: (key: string, title: string) => call<undefined>('PUT', `${session(key)}/title`, { title }),

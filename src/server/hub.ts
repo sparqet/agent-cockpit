@@ -268,7 +268,6 @@ function buildSession(
     reach: observed?.reach ?? 'none',
     canOpen: observed?.canOpen ?? false,
     canInterrupt: observed?.canInterrupt ?? false,
-    canDictate: false,
     pinned: marks.pinned,
     feature: marks.feature,
     settled: false,
@@ -281,9 +280,8 @@ function buildSession(
     session.canOpen = claudeReady && session.mission !== undefined && session.status !== 'working';
     session.terminal = {
       id: terminal.id,
-      listening: terminal.listening,
       shared: terminal.shared,
-      screen: following && !terminal.listening ? undefined : terminal.lines(),
+      screen: following ? undefined : terminal.lines(),
     };
     if (terminal.failed) {
       session.status = 'error';
@@ -293,7 +291,6 @@ function buildSession(
       session.lastAt = Math.max(lastAt, Math.floor(terminal.lastOutput / 10_000) * 10_000);
     }
   }
-  session.canDictate = isClaude && ['direct', 'resume'].includes(session.reach);
   const news = session.status === 'working' || session.lastAt > (marks.settledAt ?? 0);
   session.settled = marks.settledAt !== undefined && !news;
   return session;

@@ -6,6 +6,7 @@ import {
   GitBranch,
   GitPullRequest,
   Minimize2,
+  PanelLeft,
   Pencil,
   Power,
   RefreshCw,
@@ -19,6 +20,7 @@ import { useLeaving } from '../lib/leaving.ts';
 import { countAgents, latestAgents } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { CardView, isStale, useCardRequest } from './card.tsx';
+import { Rail, type RailGroup } from './rail.tsx';
 import { Answers, hasAnswers } from './choices.tsx';
 import { Composer } from './composer.tsx';
 import { Conversation, type Outgoing } from './conversation.tsx';
@@ -42,12 +44,18 @@ interface Props {
   withCard: boolean;
   /** Where its small window is: it grows from there. */
   origin?: DOMRect;
+  /** Comes without moving: the user went from one enlarged session to another. */
+  instant: boolean;
+  /** The wall as a list, to go to another session. */
+  rail: RailGroup[];
   /** While taking stock: its rank among the sessions that await the user. */
   review?: { rank: number; total: number };
   /** How many other sessions await the user. */
   others: number;
   onNext: () => void;
   onOpen: (key: string) => void;
+  /** Shows another session in its place. */
+  onSwitch: (key: string) => void;
   attempt: (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
   onClose: () => void;
 }
@@ -88,8 +96,9 @@ function Whereabouts({ session, attempt }: Pick<Props, 'session' | 'attempt'>) {
 
 /** A window, enlarged: its card first, then the conversation. */
 export function Focus(props: Props) {
-  const { session, threads, nameOf, withCard, origin, review, others, onNext, onOpen, attempt, onClose } =
-    props;
+  const { session, threads, nameOf, withCard, origin, instant, rail, review, others } = props;
+  const { onNext, onOpen, onSwitch, attempt, onClose } = props;
+  const [listed, setListed] = useStored('rail', true);
   const agentName = nameOf(session.agent);
   const departing = useLeaving(session.key);
   const { terminal, tasks, subAgents, pullRequests } = session;
@@ -113,7 +122,7 @@ export function Focus(props: Props) {
   const working = session.status === 'working' ? { doing: session.doing, sent: session.sent } : undefined;
 
   useLayoutEffect(() => {
-    if (prefersStill()) return;
+    if (prefersStill() || instant) return;
     const element = panel.current;
     // From its small window when there is one; from the side when it follows another.
     const from = origin && element ? over(element, origin) : 'translateX(28px)';
@@ -124,7 +133,7 @@ export function Focus(props: Props) {
       ],
       GROW,
     );
-  }, [origin]);
+  }, [origin, instant]);
 
   /** Goes back into its small window, when that one is on the wall. */
   const leave = useCallback(() => {
@@ -166,6 +175,13 @@ export function Focus(props: Props) {
     >
       <section ref={panel} className={`focus is-${session.status}`} role="dialog" aria-label={session.title}>
         <header>
+          <button
+            className={`icon ${listed ? 'on' : ''}`}
+            title={listed ? 'Masquer la liste des sessions' : 'Afficher la liste des sessions'}
+            onClick={() => setListed(!listed)}
+          >
+            <PanelLeft size={15} />
+          </button>
           <AgentLogo
             id={session.agent}
             name={agentName}
@@ -234,6 +250,7 @@ export function Focus(props: Props) {
           </button>
         </header>
         <div className="focus-body">
+          {listed && <Rail groups={rail} current={session.key} nameOf={nameOf} onOpen={onSwitch} />}
           <main>
             {view === 'terminal' && terminal ? (
               <Terminal key={terminal.id} id={terminal.id} />

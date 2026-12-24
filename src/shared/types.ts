@@ -87,8 +87,6 @@ export interface Session {
   /** Whether the session can be shown in its own application. */
   canOpen: boolean;
   canInterrupt: boolean;
-  /** Whether this agent's own voice dictation can be used from the cockpit. */
-  canDictate: boolean;
   terminal?: TerminalInfo;
   pinned: boolean;
   /** Name of the feature the user put it under. */
@@ -101,9 +99,8 @@ export interface Session {
 
 interface TerminalInfo {
   id: string;
-  /** Last lines on screen, sent for agents without a readable history and while dictating. */
+  /** Last lines on screen, sent for agents without a readable history. */
   screen?: string[];
-  listening: boolean;
   /** Whether Claude's own applications can write in it too. */
   shared: boolean;
 }

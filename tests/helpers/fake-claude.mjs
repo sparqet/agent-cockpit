@@ -9,7 +9,9 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { clearTimeout, setTimeout } from 'node:timers';
 
 const home = process.env.FAKE_CLAUDE_HOME;
 const args = process.argv.slice(2);
@@ -34,13 +36,28 @@ if (args[0] === 'auth') {
     rmSync(file, { force: true });
     process.exit(0);
   });
-  console.log('fake claude ready');
+  console.log('fake claude ready\n❯ ');
   process.stdin.setRawMode?.(true);
-  let recording = false;
+  // Dictation as Claude Code does it: a key held down records, its release leaves the words in the prompt, and
+  // the editor shortcut hands the prompt over.
+  let prompt = '';
+  let released;
   process.stdin.on('data', (data) => {
-    if (data.toString() === ' ') {
-      recording = !recording;
-      console.log(recording ? '● REC · tap to send' : '\u001b[2J\u001b[Hsent by voice');
+    const keys = data.toString();
+    if (/^ +$/.test(keys)) {
+      if (!released) console.log('listening…');
+      clearTimeout(released);
+      released = setTimeout(() => {
+        released = undefined;
+        prompt = 'bonjour le monde\n';
+        console.log('\u001b[2J\u001b[H❯ bonjour le monde');
+      }, 300);
+    } else if (keys === '\u0007') {
+      const file = join(home, `prompt-${process.pid}.txt`);
+      writeFileSync(file, prompt);
+      spawnSync(process.env.EDITOR, [file]);
+      prompt = readFileSync(file, 'utf8');
+      console.log(`\u001b[2J\u001b[H❯ ${prompt}`);
     } else {
       appendFileSync(join(home, 'typed.txt'), data);
     }

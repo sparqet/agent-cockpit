@@ -18,6 +18,7 @@ const Key = z.object({ key: z.string() });
 const Message = z.object({ text: z.string().max(MAX_MESSAGE) });
 const Marks = z.object({ pinned: z.boolean().optional(), settled: z.boolean().optional() });
 const Title = z.object({ title: z.string().max(200) });
+const Dictation = z.object({ step: z.enum(['listen', 'heard', 'quiet']), key: z.string().optional() });
 const FeatureChoice = z.object({ name: z.string().max(200).nullable() });
 const Renaming = z.object({ from: z.string(), to: z.string().max(200) });
 const Start = z.object({ agent: z.string(), cwd: z.string(), prompt: z.string().max(MAX_MESSAGE) });
@@ -96,6 +97,13 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
     return { ok: true };
   });
 
+  app.post('/api/dictation', async (request) => {
+    const { step, key } = Dictation.parse(request.body);
+    if (step === 'listen') await actions.listen(key ?? '');
+    else if (step === 'quiet') await actions.stopListening();
+    return { text: step === 'heard' ? await actions.heard() : '' };
+  });
+
   app.post('/api/sessions/:key/send', async (request) => ({
     key: await actions.send(Key.parse(request.params).key, Message.parse(request.body).text),
   }));
@@ -103,8 +111,6 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
   app.post('/api/sessions/:key/:action', async (request, reply) => {
     const { key } = Key.parse(request.params);
     switch (asString((request.params as { action?: string }).action)) {
-      case 'dictate':
-        return { key: await actions.dictate(key) };
       case 'resume':
         return { key: await actions.resume(key) };
       case 'interrupt':

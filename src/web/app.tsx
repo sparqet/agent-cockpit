@@ -66,6 +66,14 @@ export function App() {
   const [notice, setNotice] = useState<string>();
   /** Where the enlarged window comes from, when it comes from the wall. */
   const [origin, setOrigin] = useState<DOMRect>();
+  const [instant, setInstant] = useState(false);
+  /** From one enlarged session to another, in place. */
+  const switchTo = useCallback((key: string) => {
+    setOrigin(undefined);
+    setInstant(true);
+    setSeen(undefined);
+    setFocused(key);
+  }, []);
   /** Taking stock: the sessions that await the user, one after the other. Holds the ones already seen. */
   const [seen, setSeen] = useState<string[]>();
   const [cardsLater, setCardsLater] = useStored('cards-later', 0);
@@ -103,10 +111,7 @@ export function App() {
         );
         const target = keys[keys.indexOf(focused) + step];
         event.preventDefault();
-        if (!target) return;
-        setOrigin(undefined);
-        setSeen(undefined);
-        setFocused(target);
+        if (target) switchTo(target);
         return;
       }
       if (isTyping(event.target) || event.metaKey || event.ctrlKey || focused || creating || filing) return;
@@ -117,7 +122,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [focused, creating, filing]);
+  }, [focused, creating, filing, switchTo]);
 
   /** Runs an action, follows it to the window where it takes place, and shows why it failed. */
   const attempt = useCallback(async (action: () => Promise<{ key: string } | undefined>) => {
@@ -138,6 +143,7 @@ export function App() {
   }, []);
   const expand = useCallback((key: string, from?: DOMRect) => {
     setOrigin(from);
+    setInstant(false);
     setSeen(undefined);
     setFocused(key);
   }, []);
@@ -168,6 +174,10 @@ export function App() {
     .filter(awaitsUser)
     .map(({ session }) => session.key);
   const awaited = awaiting.length;
+  const rail = [
+    ...groups.map(({ feature, cards }) => ({ title: feature.name, cards })),
+    ...sections.map(({ title, cards }) => ({ title, cards })),
+  ];
   useEffect(() => {
     document.title = awaited > 0 ? `(${awaited}) Agent Cockpit` : 'Agent Cockpit';
   }, [awaited]);
@@ -176,6 +186,7 @@ export function App() {
   const next = () => {
     const [target] = left;
     setOrigin(undefined);
+    setInstant(false);
     setSeen(focused ? [...(seen ?? []), focused] : []);
     setFocused(target);
     if (target) return;
@@ -349,6 +360,9 @@ export function App() {
           nameOf={nameOf}
           withCard={withCard}
           origin={origin}
+          instant={instant}
+          rail={rail}
+          onSwitch={switchTo}
           review={seen && { rank: seen.length + 1, total: seen.length + left.length + 1 }}
           others={left.length}
           onNext={next}

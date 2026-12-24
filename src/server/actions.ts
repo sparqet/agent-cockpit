@@ -14,11 +14,12 @@ import { sessionKey } from './sources/source.ts';
 import type { ClaudeSource } from './sources/claude/source.ts';
 import { desktopLink, typeInDesktop } from './sources/claude/type-in-desktop.ts';
 import { oneLine } from './lib/redact.ts';
+import { Scribe } from './scribe.ts';
 import { REMOTE_CONTROL, type AgentTerminal, type Terminals } from './terminals.ts';
 
 const ESCAPE = '\u001b';
-/** Key that starts and stops Claude Code's own dictation, in its "tap" mode. */
-const DICTATE = ' ';
+/** How many folders are tried to start the Claude Code that listens: it asks nothing where it already ran. */
+const TRUSTED_FOLDERS = 6;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -40,6 +41,7 @@ export class Actions {
   readonly #terminals: Terminals;
   readonly #claude: ClaudeSource;
   readonly #capy?: CapySource;
+  readonly #scribe: Scribe;
 
   constructor(deps: {
     config: ConfigFile;
@@ -55,6 +57,20 @@ export class Actions {
     this.#terminals = deps.terminals;
     this.#claude = deps.claude;
     this.#capy = deps.capy;
+    this.#scribe = new Scribe({
+      folder: join(deps.paths.data, 'scribe'),
+      newId: randomUUID,
+      onSession: (id) => deps.claude.hide(id),
+      command: async (id) => {
+        // Held, the key records and the words wait in the prompt; no tool and no server: it only listens.
+        const settings = {
+          voice: { enabled: true, mode: 'hold', autoSubmit: false },
+          ...(await this.#language()),
+        };
+        const options = ['--strict-mcp-config', '--tools', '', '--settings', JSON.stringify(settings)];
+        return [...this.#program('claude').command, ...options, '--session-id', id];
+      },
+    });
   }
 
   async readUserHooks(): Promise<void> {
@@ -167,23 +183,37 @@ export class Actions {
     this.#hub.setTitle(key, undefined);
   }
 
-  /** Starts or ends dictation with the agent's own voice recognition. */
-  async dictate(key: string): Promise<string> {
+  /**
+   * Turns the microphone on for a message to a session, with Claude Code's own dictation. The words stay in the
+   * cockpit until the user sends them.
+   */
+  async listen(key: string): Promise<void> {
     const session = this.#session(key);
-    if (!session.canDictate) throw new Refusal('Le vocal n’existe que dans les fenêtres Claude.');
-    const running = this.#terminals.forKey(key);
-    if (running?.listening) {
-      running.write(DICTATE);
-      return key;
+    if (!(await isInstalled(this.#program('claude').command[0] ?? ''))) {
+      throw new Refusal('Le vocal est celui de Claude Code : installe-le et connecte-le pour dicter.');
     }
-    const terminal = running ?? (await this.#continue(session));
-    await this.#waitUntilIdle(terminal);
-    terminal.write(DICTATE);
-    for (let attempt = 0; attempt < 10 && !terminal.listening; attempt++) await sleep(300);
-    if (!terminal.listening) {
-      throw new Refusal('Claude n’a pas lancé l’écoute. Agrandis la fenêtre : son terminal dit pourquoi.');
-    }
-    return terminal.key;
+    await this.#requireSubscription();
+    const others = this.#hub
+      .state()
+      .sessions.filter(({ agent }) => agent === 'claude')
+      .sort((a, b) => b.lastAt - a.lastAt)
+      .map(({ cwd }) => cwd);
+    const folders = [session.cwd, ...others].filter((cwd): cwd is string => Boolean(cwd));
+    await this.#scribe.listen([...new Set(folders)].slice(0, TRUSTED_FOLDERS));
+  }
+
+  /** Turns the microphone off and gives what was said. */
+  heard(): Promise<string> {
+    return this.#scribe.heard();
+  }
+
+  /** Turns the microphone off and drops what was said. */
+  async stopListening(): Promise<void> {
+    await this.#scribe.quiet();
+  }
+
+  stopScribe(): void {
+    this.#scribe.stop();
   }
 
   /** Resumes a session in a terminal of the cockpit, without sending anything. */
@@ -349,22 +379,25 @@ export class Actions {
   }
 
   /**
-   * Turns on Claude Code's dictation, and sharing if wanted, for the windows of the cockpit only; the user's own settings
-   * are not modified. Claude Code dictates in the language it answers in.
+   * The language Claude Code answers and dictates in, for the windows of the cockpit only, when the user chose none
+   * in Claude Code's own settings, which are not modified.
    */
-  async #claudeOptions(title: string): Promise<string[]> {
-    const settings: Record<string, unknown> = {
-      voice: { enabled: true, mode: 'tap' },
-      hooks: { SubagentStop: [this.#claude.suggestions.hook.entry] },
-    };
+  async #language(): Promise<{ language?: string }> {
     const own = await readFile(join(this.#paths.claude, 'settings.json'), 'utf8')
       .then((content) => asObject(JSON.parse(content)))
       .catch(() => undefined);
-    if (!asString(own?.language)) {
-      const system = Intl.DateTimeFormat().resolvedOptions().locale.split('-')[0];
-      const language = this.#config.value.language ?? system;
-      if (language && language !== 'en') settings.language = language;
-    }
+    if (asString(own?.language)) return {};
+    const system = Intl.DateTimeFormat().resolvedOptions().locale.split('-')[0];
+    const language = this.#config.value.language ?? system;
+    return language && language !== 'en' ? { language } : {};
+  }
+
+  /** Passes suggestions on, and sharing if wanted, for the windows of the cockpit only. */
+  async #claudeOptions(title: string): Promise<string[]> {
+    const settings: Record<string, unknown> = {
+      hooks: { SubagentStop: [this.#claude.suggestions.hook.entry] },
+      ...(await this.#language()),
+    };
     const sharing = this.#config.value.sharing ? [`${REMOTE_CONTROL}=${title}`] : [];
     return ['--settings', JSON.stringify(settings), ...sharing];
   }
@@ -377,16 +410,5 @@ export class Actions {
       throw new Refusal('Claude attend une réponse précise. Agrandis la fenêtre pour lui répondre.');
     }
     return terminal;
-  }
-
-  async #waitUntilIdle(terminal: AgentTerminal): Promise<void> {
-    const id = terminal.key.slice('claude:'.length);
-    for (let attempt = 0; attempt < 25; attempt++) {
-      const status = await this.#claude.liveStatus(id);
-      if (status === 'idle' || status === 'busy') return;
-      if (status === 'waiting' || terminal.failed) break;
-      await sleep(600);
-    }
-    throw new Refusal('Claude n’est pas prêt à écouter. Agrandis la fenêtre pour voir ce qu’il attend.');
   }
 }

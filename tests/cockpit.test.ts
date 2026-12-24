@@ -22,6 +22,7 @@ let hub: Hub;
 let store: Store;
 let claude: ClaudeSource;
 let terminals: Terminals;
+let actions: Actions;
 const capy = fakeCapy({
   capy_projects: 'project_1  Shop  team/shop@main',
   capy_new:
@@ -47,7 +48,7 @@ before(async () => {
     (terminal) => hub.terminalChanged(terminal),
     (terminal) => hub.terminalClosed(terminal),
   );
-  const actions = new Actions({ config, paths: world.paths, hub, terminals, claude, capy: capy.source });
+  actions = new Actions({ config, paths: world.paths, hub, terminals, claude, capy: capy.source });
   const { token, port } = config.value;
   cookie = `cockpit=${token}`;
   app = await createApp({
@@ -67,6 +68,7 @@ before(async () => {
 
 after(async () => {
   terminals.closeAll();
+  actions.stopScribe();
   claude.stop();
   capy.source.stop();
   await app.close();
@@ -154,12 +156,25 @@ test('resumes a free session itself, then types into it', async () => {
   assert.equal(world.typed(), '\u001b[200~two\nlines[A\u001b[201~\r');
 });
 
-test('dictates with the agent’s own voice key', async () => {
-  const key = `claude:${FREE}`;
-  assert.equal((await act(FREE, 'dictate')).code, 200);
-  await until(() => session(key).terminal?.listening === true);
-  assert.equal((await act(FREE, 'dictate')).code, 200);
-  await until(() => session(key).terminal?.listening === false);
+test('dictates with Claude’s own voice, for any session, and sends nothing', async () => {
+  const dictation = async (body: object) => {
+    const response = await request('POST', '/api/dictation', body);
+    return { code: response.statusCode, ...response.json<{ text?: string; error?: string }>() };
+  };
+  const before = world.typed();
+  assert.deepEqual(await dictation({ step: 'listen', key: `claude:${HELD}` }), { code: 200, text: '' });
+  assert.deepEqual(await dictation({ step: 'heard' }), { code: 200, text: 'bonjour le monde' });
+  // A second time, with the Claude Code that already listens.
+  assert.equal((await dictation({ step: 'listen', key: `claude:${DESKTOP}` })).code, 200);
+  assert.equal((await dictation({ step: 'heard' })).text, 'bonjour le monde');
+  assert.equal(world.typed(), before);
+  const listener = world.launches().find((launch) => launch.includes('--tools'));
+  const id = listener?.[listener.indexOf('--session-id') + 1];
+  assert.match(listener?.join(' ') ?? '', /"mode":"hold","autoSubmit":false/);
+  assert.equal(
+    hub.state().sessions.some((known) => known.id === id),
+    false,
+  );
 });
 
 test('a session can be shared with Claude, then keeps running when shown there', async () => {
