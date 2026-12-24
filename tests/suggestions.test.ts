@@ -49,7 +49,7 @@ test('turning it on and off leaves the rest of the settings as it was', async ()
 
 test('a settings file it cannot read is left alone', async () => {
   writeFileSync(settings, '{ broken');
-  await assert.rejects(suggestions.hook.turn(true), /illisible/);
+  await assert.rejects(suggestions.hook.turn(true), /cannot be read/);
   assert.equal(readFileSync(settings, 'utf8'), '{ broken');
 });
 

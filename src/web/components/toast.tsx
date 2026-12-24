@@ -1,5 +1,6 @@
 import { Check, Info, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { t } from '../../shared/texts/index.ts';
 
 /** What the page tells the user in passing, with a way to take back what was just done. */
 export interface Notice {
@@ -46,10 +47,10 @@ export function Toast({ kind, notice, lasts, onClose }: Props) {
       <span>{notice.text}</span>
       {notice.undo && (
         <button className="toast-action" onClick={undo}>
-          Annuler
+          {t.dialog.undo}
         </button>
       )}
-      <button className="icon" title="Fermer" onClick={onClose}>
+      <button className="icon" title={t.dialog.close} onClick={onClose}>
         <X size={14} />
       </button>
     </div>

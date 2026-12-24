@@ -1,51 +1,56 @@
+import { t } from '../../shared/texts/index.ts';
 import { Dialog } from './dialog.tsx';
 
-const GROUPS: { title: string; keys: [string[], string][] }[] = [
-  {
-    title: 'Partout',
-    keys: [
-      [['N'], 'Lancer un nouvel agent'],
-      [['/'], 'Chercher une session'],
-      [['Échap'], 'Fermer ce qui est ouvert, vider la recherche, quitter une zone'],
-      [['?'], 'Afficher cette aide'],
-    ],
-  },
-  {
-    title: 'Sur le mur',
-    keys: [
-      [['J'], 'Aller à la tuile suivante'],
-      [['K'], 'Revenir à la tuile précédente'],
-      [['←', '↑', '→', '↓'], 'Passer d’une tuile à sa voisine'],
-      [['Entrée'], 'Agrandir la tuile'],
-      [['R'], 'Écrire dans la tuile'],
-      [['P'], 'Épingler ou détacher'],
-      [['T'], 'Terminée : la ranger'],
-    ],
-  },
-  {
-    title: 'Dans une zone de message',
-    keys: [
-      [['Entrée'], 'Envoyer'],
-      [['Maj', 'Entrée'], 'Aller à la ligne'],
-      [['Tab'], 'Prendre la réponse proposée, puis la suivante'],
-      [['↑'], 'Reprendre un message déjà envoyé'],
-      [['Alt', 'M'], 'Dicter, puis arrêter la dictée'],
-    ],
-  },
-  {
-    title: 'Dans une session agrandie',
-    keys: [
-      [['Alt', '↑'], 'Passer à la session précédente'],
-      [['Alt', '↓'], 'Passer à la session suivante'],
-    ],
-  },
-];
+/** Read when the help is shown: its words and the names of the keys follow the language. */
+function groups(): { title: string; keys: [string[], string][] }[] {
+  const { keys } = t;
+  return [
+    {
+      title: keys.anywhere,
+      keys: [
+        [['N'], keys.newAgent],
+        [['/'], keys.search],
+        [[keys.escape], keys.close],
+        [['?'], keys.help],
+      ],
+    },
+    {
+      title: keys.wall,
+      keys: [
+        [['J'], keys.nextTile],
+        [['K'], keys.previousTile],
+        [['←', '↑', '→', '↓'], keys.neighbour],
+        [[keys.enter], keys.enlarge],
+        [['R'], keys.write],
+        [['P'], keys.pin],
+        [['T'], keys.putAway],
+      ],
+    },
+    {
+      title: keys.box,
+      keys: [
+        [[keys.enter], keys.send],
+        [[keys.shift, keys.enter], keys.newLine],
+        [['Tab'], keys.takeReply],
+        [['↑'], keys.recall],
+        [['Alt', 'M'], keys.dictate],
+      ],
+    },
+    {
+      title: keys.enlarged,
+      keys: [
+        [['Alt', '↑'], keys.previousSession],
+        [['Alt', '↓'], keys.nextSession],
+      ],
+    },
+  ];
+}
 
 /** What the keyboard does: nothing here is needed, all of it is faster. */
 export function Shortcuts({ onClose }: { onClose: () => void }) {
   return (
-    <Dialog title="Raccourcis clavier" onClose={onClose}>
-      {GROUPS.map(({ title, keys }) => (
+    <Dialog title={t.bar.shortcuts} onClose={onClose}>
+      {groups().map(({ title, keys }) => (
         <section key={title} className="keys">
           <h2>{title}</h2>
           <dl>

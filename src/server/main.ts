@@ -13,6 +13,8 @@ import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
 import { watchUpdates } from './update.ts';
 import { codeCommit, codeVersion } from './version.ts';
+import { locale } from '../shared/texts/index.ts';
+import { useOwnLanguage } from './language.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('../../dist', import.meta.url));
 
@@ -30,6 +32,7 @@ export function cockpitUrl(config = new ConfigFile(defaultPaths().data)): string
 export async function startCockpit(): Promise<Cockpit> {
   const paths = defaultPaths();
   const config = new ConfigFile(paths.data);
+  useOwnLanguage(config);
   const store = new Store(paths.data);
   const hub = new Hub(store, (session) => {
     if (config.value.notifications) notify(session);
@@ -41,6 +44,7 @@ export async function startCockpit(): Promise<Cockpit> {
     notifications: config.value.notifications,
     sharing: config.value.sharing,
     features: config.value.features,
+    locale,
   });
 
   const claude = new ClaudeSource(paths, store, {
@@ -67,7 +71,7 @@ export async function startCockpit(): Promise<Cockpit> {
       void actions.refreshAgents();
     },
   );
-  const actions = new Actions({ config, paths, hub, terminals, claude, capy });
+  const actions = new Actions({ config, paths, hub, terminals, claude, capy, sources });
 
   const app = await createApp({
     port: config.value.port,

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ASK_CARD } from '../../shared/requests.ts';
+import { cardRequest } from '../../shared/requests.ts';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { t } from '../../shared/texts/index.ts';
 
 interface Props {
   /** Resting sessions that have no card yet. */
@@ -20,35 +21,28 @@ export function CardsBanner({ sessions, attempt, onLater }: Props) {
     // One after the other: they go through the same window of Claude.
     for (const [done, key] of keys.entries()) {
       setSending({ done, total: keys.length });
-      await attempt(() => api.send(key, ASK_CARD));
+      await attempt(() => api.send(key, cardRequest('claude')));
     }
     setSending(undefined);
     setArmed(false);
   };
   if (sending) {
-    return (
-      <div className="banner">
-        Demande des résumés : {sending.done + 1} sur {sending.total}…
-      </div>
-    );
+    return <div className="banner">{t.cards.asking(t.common.of(sending.done + 1, sending.total))}</div>;
   }
   return (
     <div className="banner">
-      <span>
-        {count} sessions au repos n’ont pas encore de résumé. Leur en demander un envoie {count} messages sur
-        ton abonnement. Celles qui travaillent ne sont pas dérangées.
-      </span>
+      <span>{t.cards.offer(count)}</span>
       {armed ? (
         <button className="primary" onClick={() => void askAll()}>
-          Confirmer : {count} messages
+          {t.cards.confirm(count)}
         </button>
       ) : (
         <button className="soft" onClick={() => setArmed(true)}>
-          Demander les {count} résumés
+          {t.cards.askAll(count)}
         </button>
       )}
       <button className="soft" onClick={onLater}>
-        Plus tard
+        {t.cards.later}
       </button>
     </div>
   );

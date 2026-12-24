@@ -7,6 +7,7 @@ import { described } from './tools.ts';
 import { userMessage } from './user-message.ts';
 import { isCardRequest } from '../../../shared/requests.ts';
 import { agentSaid, lead, newMission, pushSubAgent, touch, type History } from '../history.ts';
+import { t } from '../../../shared/texts/index.ts';
 
 /** Bookkeeping lines, often large, that say nothing about the work. They start with their type. */
 const SKIPPED = /^\{"type":"(?!custom-title|pr-link|assistant|user|system)[a-z-]+"/;
@@ -102,14 +103,14 @@ function toolUse(history: History, id: string, name: string, input: Json): void 
     }
     case 'AskUserQuestion': {
       const question = asString(asObject(asArray(input.questions)[0])?.question);
-      history.prompt = { id, text: oneLine(question ?? 'Question', 400) };
+      history.prompt = { id, text: oneLine(question ?? t.sessions.question, 400) };
       return;
     }
     case 'Agent':
     case 'Task':
       pushSubAgent(history, {
         id,
-        title: oneLine(asString(input.description) ?? 'Sous-agent', 120),
+        title: oneLine(asString(input.description) ?? t.sessions.subAgent, 120),
         status: 'running',
       });
       return;

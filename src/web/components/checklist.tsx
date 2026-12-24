@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import { Menu } from './menu.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 interface Props {
   /** Shown while nothing is checked, which means everything. */
@@ -33,7 +34,7 @@ export function Checklist({ label, options, checked, onChange }: Props) {
           {option}
         </label>
       ))}
-      {first && <button onClick={() => onChange([])}>Tout afficher</button>}
+      {first && <button onClick={() => onChange([])}>{t.common.showAll}</button>}
     </Menu>
   );
 }

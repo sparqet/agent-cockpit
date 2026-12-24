@@ -12,7 +12,7 @@ See each one move forward, talk to it, enlarge it with a click.
 Running several agents at once means switching between windows to find out which one is done and which
 one is stuck. Agent Cockpit puts them all on one local page, the ones that need you first.
 
-- **Faire le point.** One button, with the number of sessions that await you. It shows them one after the other,
+- **Catch up.** One button, with the number of sessions that await you. It shows them one after the other,
   each with its ready answers; your answer sent, the next one comes.
 - **One glance per window.** What the work is for, where it stands, what is awaited, and what you have to do, in
   the agent's own words. No invented percentage.
@@ -26,7 +26,7 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
 - **From one session to the next.** <kbd>Alt</kbd>+<kbd>↓</kbd> and <kbd>Alt</kbd>+<kbd>↑</kbd> go from an
   enlarged session to its neighbour on the wall. Each answer and each block of code has its copy button.
 - **You decide what is finished.** An agent that stops running is ready for more; it leaves the wall when you
-  press **Terminé**, and **Annuler** brings it back if that was a slip. Stopping an agent asks twice.
+  press **Finished**, and **Undo** brings it back if that was a slip. Stopping an agent asks twice.
 - **It tells you what goes on.** A service that stops answering is named in the top bar, the tab shows a dot
   when a session awaits you, and what you ask for either happens or says why it did not.
 - **Your managers first.** When a Claude session gives work to Capy threads, or opens other sessions in Claude
@@ -41,14 +41,14 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
   subject and what you have to do; a large one shows the discussion beside the summary, or under it.
   Double-click the corner to give the window back its own size.
 - **One frame per feature.** Drop a window on another one to put both under a feature, or drag it into a feature,
-  or onto **Nouvelle feature**. Its sessions stay side by side under a large name. Click the name to change it.
+  or onto **New feature**. Its sessions stay side by side under a large name. Click the name to change it.
   A feature goes away with its last session.
 - **Names you choose.** The pencil renames a session. A Claude session is renamed with Claude's own command, so
   Claude Desktop shows the new name too; it calls no model. Other agents' sessions are renamed in the cockpit.
 - **Filters that add up.** Pick one or several agents, one or several projects. Fold what you do not need.
 - **Follow several discussions at once.** Send a message from a small window and it shows the discussion in
   place of its summary: your message, then what the agent says and does, as it comes. Answer from there.
-  **Résumé** puts the summary back; the discussion icon of a window shows its discussion without sending.
+  **Summary** puts the summary back; the discussion icon of a window shows its discussion without sending.
 - **Your voice, without leaving the page.** The microphone of every window, whatever its agent, uses Claude
   Code's own dictation: click it, speak, click again, and your words are written in the box. Nothing leaves
   until you press <kbd>Enter</kbd>. <kbd>Esc</kbd> forgets what you were saying.
@@ -62,13 +62,11 @@ one is stuck. Agent Cockpit puts them all on one local page, the ones that need 
   if you turn it on, uses a few tokens.
 - **Your subscription only.** Claude never starts from here with a billed API key.
 
-The interface is in French.
-
 <div align="center">
 
-![Faire le point: one session that awaits you, its summary unfolded, two answers ready to send](docs/review.jpg)
+![Catching up: one session that awaits you, its summary unfolded, two answers ready to send](docs/review.jpg)
 
-_**Faire le point** shows the sessions that await you one after the other. The summary is unfolded here, with the answers ready to send._
+_**Catch up** shows the sessions that await you one after the other. The summary is unfolded here, with the answers ready to send._
 
 ![An enlarged window: conversation with a table, steps and sub-agents](docs/focus.jpg)
 
@@ -103,7 +101,7 @@ To update, run this in the folder. A cockpit that already runs is replaced, unle
 git pull && npm install && npm start
 ```
 
-The first time, press **Connecter Claude**: Claude Code opens its own sign-in page. The cockpit never sees
+The first time, press **Connect Claude**: Claude Code opens its own sign-in page. The cockpit never sees
 your password or your tokens.
 
 ## What works with each agent
@@ -132,26 +130,26 @@ same conversation lose messages.
   shows that very session and its box holds exactly your message, then shows again the session that was open. If
   you left a draft there, nothing is touched. Claude comes to the front for a moment only when it was closed, or
   when the session is not in the list on its left.
-- **Sessions waiting for a permission or an answer there:** press **Ouvrir** and answer in Claude Desktop.
+- **Sessions waiting for a permission or an answer there:** press **Open** and answer in Claude Desktop.
 - **Sessions held by another terminal:** the window shows their progress; answer in that terminal.
 - **Claude sessions that nobody holds:** the cockpit resumes them in one of its own terminals.
 - **Capy threads:** the message goes to the thread through Capy's own service. Capy reads it once its work
-  under way is over. **Nouvel agent** opens a new thread in one of your Capy projects, on Capy's credits.
+  under way is over. **New agent** opens a new thread in one of your Capy projects, on Capy's credits.
 
 The first point needs macOS and its **Accessibility** permission, for the app that started the cockpit: your
 terminal, or Agent Cockpit itself. macOS asks for it at the first message. It lets that app control others, so
 you can remove it at any time in System Settings. Claude Desktop documents no way to receive a message from
 outside: if a release changes its window, the cockpit says that nothing was sent.
 
-To write from Claude in the sessions that run in the cockpit, turn on **Écrire aussi depuis Claude** in the
-settings, or press **activer le partage** under a conversation. They then use Claude Code's
+To write from Claude in the sessions that run in the cockpit, turn on **Also write from Claude** in the
+settings, or press **turn on sharing** under a conversation. They then use Claude Code's
 [Remote Control](https://code.claude.com/docs/en/remote-control): they are open to Claude Desktop, claude.ai and
 the mobile app too, and Anthropic keeps their transcript on its servers. It is off by default.
 
 ### Where the texts come from
 
 The cockpit calls no model and makes nothing up. The best text for a window is one Claude writes for it. Press
-**Activer** when the cockpit offers it, and Claude starts its answers with a card, written for someone who has
+**Turn on** when the cockpit offers it, and Claude starts its answers with a card, written for someone who has
 forgotten everything about the work:
 
 > - 📍 In the online shop, let customers be refunded for part of an order instead of all of it.
@@ -162,13 +160,13 @@ forgotten everything about the work:
 The window shows that card with the same marks. It is always the latest one: Claude writes it again with each
 answer, and after each step of a long piece of work, so there is nothing to refresh. The conversation in the cockpit leaves it out, so that you
 do not read it twice; Claude Desktop shows all that Claude writes, the card included. A session with something
-for you to do goes to **À toi**, and is counted on **Faire le point**.
+for you to do goes to **Your turn**, and is counted on **Catch up**.
 
-Capy has no setting of that kind. **Demander le résumé** on a Capy thread sends the request with the way to
+Capy has no setting of that kind. **Ask for the summary** on a Capy thread sends the request with the way to
 write the card, and asks Capy to start its next answers in that thread with it too. So one request is enough
 for a thread, as long as Capy keeps to it.
 
-**Demander le résumé** asks a session that has none yet to write it: one you have not written to since the
+**Ask for the summary** asks a session that has none yet to write it: one you have not written to since the
 setting was turned on. When an answer came without its card, a thin line says that the card tells an earlier
 state and offers to ask for a fresh one. Each counts as a message. When several resting sessions have no card, the cockpit offers to ask
 them all, after telling you how many messages that sends; sessions at work are left alone.
@@ -181,7 +179,7 @@ Without a card, a window shows your request, then what the agent announced while
 first sentences of its answer.
 
 When Claude ends its turn with a question and buttons, the same buttons are in the window: one click sends the
-answer. The message Claude Code suggests next is shown in grey: press Tab to take it. For sessions that run in Claude Desktop, press **Activer** when the cockpit offers it: this adds a
+answer. The message Claude Code suggests next is shown in grey: press Tab to take it. For sessions that run in Claude Desktop, press **Turn on** when the cockpit offers it: this adds a
 [hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings that hands over each suggestion, and
 the same switch removes it. Suggestions count slightly toward your plan, as in any Claude Code window.
 
@@ -190,7 +188,7 @@ the same switch removes it. Suggestions count slightly toward your plan, as in a
 - **A message that nothing follows** stops being shown as starting after five minutes. For Capy, which wakes up
   slowly, the cockpit reads the thread every 12 seconds during that time instead of every 45.
 - **Not from the cockpit yet:** stopping a session that runs in Claude Desktop, answering its permission
-  requests, and attaching a file or an image to a message. Press **Ouvrir dans Claude** for these.
+  requests, and attaching a file or an image to a message. Press **Open in Claude** for these.
 - **Claude cloud sessions** (claude.ai/code) are not listed: Anthropic documents no way to do it.
 - **Voice** needs Claude Code signed in with a Claude subscription, and the microphone permission for the app
   that started the cockpit: your terminal, or Agent Cockpit itself. The words appear when you stop, not while

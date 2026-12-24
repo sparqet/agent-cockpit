@@ -320,6 +320,15 @@ body:has(.backdrop) {
   accent-color: var(--accent);
 }
 
+.menu select {
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  cursor: pointer;
+}
+
 .search {
   width: 180px;
   color: var(--faint);

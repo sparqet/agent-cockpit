@@ -10,6 +10,7 @@ import { protect } from './security.ts';
 import type { Source } from './sources/source.ts';
 import type { Terminals } from './terminals.ts';
 import { serveWeb } from './web-files.ts';
+import { LOCALES, t } from '../shared/texts/index.ts';
 
 const HEARTBEAT = 25_000;
 const MAX_MESSAGE = 200_000;
@@ -32,6 +33,7 @@ const Dictation = z.object({ step: z.enum(['listen', 'heard', 'quiet']), key: z.
 const Renaming = z.object({ from: z.string(), to: z.string().max(200) });
 const Start = z.object({ agent: z.string(), cwd: z.string(), prompt: z.string().max(MAX_MESSAGE) });
 const Enabled = z.object({ enabled: z.boolean() });
+const Language = z.object({ locale: z.enum(LOCALES) });
 const Page = z.object({ before: z.coerce.number().int().positive().optional() });
 const TerminalInput = z.discriminatedUnion('type', [
   z.object({ type: z.literal('input'), data: z.string() }),
@@ -63,7 +65,7 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof Refusal) return reply.code(409).send({ error: error.message });
-    if (error instanceof z.ZodError) return reply.code(400).send({ error: 'Demande invalide' });
+    if (error instanceof z.ZodError) return reply.code(400).send({ error: t.refused.invalid });
     console.error('[cockpit]', error);
     return reply.code(500).send({ error: errorText(error) });
   });
@@ -130,7 +132,7 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
         await actions.open(key);
         return { key };
       default:
-        return reply.code(404).send({ error: 'Action inconnue' });
+        return reply.code(404).send({ error: t.refused.unknownAction });
     }
   });
 
@@ -150,6 +152,11 @@ export async function createApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.put('/api/notifications', (request) => {
     actions.setNotifications(Enabled.parse(request.body).enabled);
+    return { ok: true };
+  });
+
+  app.put('/api/language', (request) => {
+    actions.setLocale(Language.parse(request.body).locale);
     return { ok: true };
   });
 

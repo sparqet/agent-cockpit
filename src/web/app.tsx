@@ -19,6 +19,7 @@ import restingIcon from './icon.svg?url';
 import { api } from './lib/api.ts';
 import { useCockpit } from './lib/cockpit.ts';
 import { letGo, useHeld, useHolding } from './lib/held.ts';
+import { follow } from './lib/language.ts';
 import type { Side } from './lib/moving.ts';
 import { prefersStill, useLasting, useNow, useStored } from './lib/hooks.ts';
 import {
@@ -38,6 +39,7 @@ import {
   type Spot,
   type Way,
 } from './lib/wall.ts';
+import { t } from '../shared/texts/index.ts';
 
 const ERROR_SHOWN = 7000;
 const OFFLINE_AFTER = 2000;
@@ -133,7 +135,7 @@ export function App() {
   // Said once the cockpit is back, since its silence was said too.
   const wasOffline = useRef(false);
   useEffect(() => {
-    if (wasOffline.current && !offline) setNotice({ text: 'Le cockpit répond à nouveau.' });
+    if (wasOffline.current && !offline) setNotice({ text: t.page.answersAgain });
     wasOffline.current = offline;
   }, [offline]);
 
@@ -198,13 +200,12 @@ export function App() {
       // News from a session brings it back on the wall: one at work would not leave it.
       if (!settled && status === 'working')
         return setNotice({
-          text: `« ${title} » travaille encore. Tu pourras la ranger quand elle aura fini.`,
+          text: t.page.stillWorking(title),
           aside: true,
         });
       const put = (to: boolean) => attempt(() => api.mark(key, { settled: to }));
       void put(!settled).then((done) => {
-        if (done && !settled)
-          setNotice({ text: `« ${title} » est rangée avec les terminées.`, undo: () => void put(false) });
+        if (done && !settled) setNotice({ text: t.page.putAway(title), undo: () => void put(false) });
       });
     },
     [attempt],
@@ -216,6 +217,10 @@ export function App() {
     [known],
   );
   const sessions = useMemo(() => state?.sessions ?? [], [state]);
+  const language = state?.locale;
+  useEffect(() => {
+    if (language) follow(language);
+  }, [language]);
 
   // The wall by keyboard: from a window to the next, then what the pointer would do there.
   useEffect(() => {
@@ -326,7 +331,7 @@ export function App() {
     setFocused(target);
     if (target) return;
     setSeen(undefined);
-    if (seen) setNotice({ text: 'Tu as fait le tour des sessions qui t’attendaient.' });
+    if (seen) setNotice({ text: t.page.reviewed });
   };
   const withCard = state?.standing ?? false;
   const cardless = shown.filter(
@@ -365,10 +370,9 @@ export function App() {
   const takeUpdate = () => {
     const command = state?.update?.command;
     if (!command) return;
-    const where = 'dans le terminal du cockpit, après Ctrl+C. Les agents lancés ici s’arrêtent avec lui';
     void navigator.clipboard.writeText(command).then(
-      () => setNotice({ text: `Commande copiée. Colle-la ${where}.`, aside: true }),
-      () => setNotice({ text: `Tape « ${command} » ${where}.`, aside: true }),
+      () => setNotice({ text: t.page.commandCopied, aside: true }),
+      () => setNotice({ text: t.page.typeCommand(command), aside: true }),
     );
   };
   /** A setting changed from the page: its failure is said, like any other. */
@@ -416,6 +420,7 @@ export function App() {
         onSuggestions={() => void passOnSuggestions(!state?.suggestions)}
         standing={state?.standing ?? false}
         onStanding={() => void askStanding(!state?.standing)}
+        onLanguage={(language) => set(() => api.language(language))}
         dark={dark}
         onTheme={() => setDark(!dark)}
         onNew={() => setCreating(true)}
@@ -424,9 +429,7 @@ export function App() {
       />
       {claude?.installed && !claude.signedIn && (
         <div className="banner">
-          <span>
-            {claude.note ?? 'Connecte Claude à ton abonnement pour écrire et parler à tes sessions d’ici.'}
-          </span>
+          <span>{claude.note ?? t.page.connectClaudeWhy}</span>
           <button
             className="soft"
             onClick={() =>
@@ -437,36 +440,29 @@ export function App() {
               })
             }
           >
-            Connecter Claude
+            {t.page.connectClaude}
           </button>
         </div>
       )}
       {claude?.installed && state && !state.standing && !silent && (
         <div className="banner">
-          <span>
-            Demander à Claude d’écrire un résumé au début de chaque réponse : le sujet, où il en est, ce qu’il
-            attend, ce que tu dois faire ? C’est lui que la tuile affichera. Cela ajoute un hook à tes
-            réglages Claude Code, et environ 700 tokens par message sur ton abonnement.
-          </span>
+          <span>{t.page.offerSummaries}</span>
           <button className="primary" onClick={() => void askStanding(true)}>
-            Activer
+            {t.common.turnOn}
           </button>
           <button className="soft" onClick={() => setSilent(true)}>
-            Non merci
+            {t.common.noThanks}
           </button>
         </div>
       )}
       {claude?.signedIn && state && (state.standing || silent) && !state.suggestions && !declined && (
         <div className="banner">
-          <span>
-            Afficher ici les réponses que Claude te propose dans Claude Desktop ? Cela ajoute un hook à tes
-            réglages Claude Code, sans consommer de tokens.
-          </span>
+          <span>{t.page.offerSuggestions}</span>
           <button className="primary" onClick={() => void passOnSuggestions(true)}>
-            Activer
+            {t.common.turnOn}
           </button>
           <button className="soft" onClick={() => setDeclined(true)}>
-            Non merci
+            {t.common.noThanks}
           </button>
         </div>
       )}
@@ -475,14 +471,12 @@ export function App() {
       )}
       {offline && (
         <div className="banner">
-          <span>Le cockpit ne répond pas. Relance-le dans son terminal :</span>
+          <span>{t.page.offline}</span>
           <code>npm start</code>
         </div>
       )}
       {state?.reading && (
-        <div className="banner">
-          Première lecture de tes conversations : {state.reading.done} sur {state.reading.total}
-        </div>
+        <div className="banner">{t.page.firstRead(t.common.of(state.reading.done, state.reading.total))}</div>
       )}
       <Glide order={`${order} ${folded.join()}`}>
         {groups.length > 0 && (
@@ -517,7 +511,7 @@ export function App() {
         ))}
       </Glide>
       {loading && !offline && (
-        <section className="section" aria-busy aria-label="Lecture des sessions">
+        <section className="section" aria-busy aria-label={t.page.loading}>
           <div className="wall">
             {PLACEHOLDERS.map((index) => (
               <div key={index} className="tile is-skeleton">
@@ -532,28 +526,28 @@ export function App() {
       )}
       {state && shown.length === 0 && (
         <div className="empty-wall">
-          <h2>{narrowed ? 'Aucune session ne correspond' : 'Aucune session en ce moment'}</h2>
+          <h2>{narrowed ? t.page.noMatch : t.page.noSession}</h2>
           <p>
             {search !== ''
-              ? `Rien ne contient « ${search} ».`
+              ? t.page.nothingContains(search)
               : narrowed
-                ? 'Les agents et les projets choisis en haut n’en ont aucune.'
-                : 'Lance un agent, ou ouvre une session dans Claude Desktop : elle apparaîtra ici.'}
+                ? t.page.nothingChosen
+                : t.page.howToBegin}
           </p>
           {narrowed ? (
             <button className="soft" onClick={showAll}>
-              Tout afficher
+              {t.common.showAll}
             </button>
           ) : (
             <button className="primary" onClick={() => setCreating(true)}>
-              <Plus size={15} /> Nouvel agent
+              <Plus size={15} /> {t.common.newAgent}
             </button>
           )}
         </div>
       )}
       {(all || older > 0) && search === '' && (
         <button className="soft more" onClick={() => setAll(!all)}>
-          {all ? 'Revenir aux sessions du moment' : `Sessions plus anciennes (${older})`}
+          {all ? t.page.backToCurrent : t.page.older(older)}
         </button>
       )}
       {focusedSession && (

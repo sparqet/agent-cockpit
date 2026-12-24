@@ -1,5 +1,6 @@
 import { ConfigFile, defaultPaths } from './config.ts';
 import { codeVersion } from './version.ts';
+import { t } from '../shared/texts/index.ts';
 
 const ANSWER_TIMEOUT = 10_000;
 const STOP_TIMEOUT = 15_000;
@@ -32,12 +33,12 @@ export async function whatRuns(): Promise<Running> {
 export async function stopRunning(): Promise<string | undefined> {
   const response = await ask('POST', '/api/quit');
   if (response && !response.ok) {
-    return ((await response.json()) as { error?: string }).error ?? 'Le cockpit a refusé de s’arrêter.';
+    return ((await response.json()) as { error?: string }).error ?? t.command.refusedToStop;
   }
   const deadline = Date.now() + STOP_TIMEOUT;
   while (Date.now() < deadline) {
     if ((await whatRuns()) === 'none') return undefined;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  return 'L’ancien cockpit ne s’arrête pas.';
+  return t.command.doesNotStop;
 }

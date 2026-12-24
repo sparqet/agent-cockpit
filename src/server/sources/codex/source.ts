@@ -6,6 +6,7 @@ import type { Store } from '../../store.ts';
 import { HistoryIndex } from '../history-index.ts';
 import { agentSaid, newMission, touch, type History } from '../history.ts';
 import { sessionKey, type Observed, type Sink, type Source } from '../source.ts';
+import { t } from '../../../shared/texts/index.ts';
 
 const AGENT = 'codex';
 const ROLLOUT = /rollout-[\dT-]+-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/;
@@ -75,7 +76,7 @@ function event(history: History, payload: Json): void {
   } else if (payload.type === 'task_complete' || payload.type === 'turn_aborted') {
     history.turn = 'user';
   } else if (payload.type === 'error') {
-    history.error = oneLine(asString(payload.message) ?? 'Erreur', 300);
+    history.error = oneLine(asString(payload.message) ?? t.sessions.error, 300);
     history.turn = 'user';
   }
 }
@@ -171,6 +172,10 @@ export class CodexSource implements Source {
 
   stop(): void {
     this.#index.stop();
+  }
+
+  retell(): void {
+    this.#index.retell();
   }
 
   async messages(id: string, before?: number): Promise<ChatPage | undefined> {

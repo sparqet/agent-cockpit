@@ -7,6 +7,7 @@ import { isRelevant } from './reducer.ts';
 import { readStanding } from '../standing.ts';
 import { SILENT_TOOLS, toolName, toolSummary } from './tools.ts';
 import { userMessage } from './user-message.ts';
+import { t } from '../../../shared/texts/index.ts';
 
 const PAGE_BYTES = 3 * 1024 * 1024;
 const MIN_ITEMS = 12;
@@ -19,14 +20,14 @@ function toolInput(input: Json): string {
 
 /** Tools the agent uses to speak: their input is shown as a message. */
 const SPOKEN: Record<string, (input: Json) => string> = {
-  ExitPlanMode: (input) => redact(asString(input.plan) ?? 'Plan proposé'),
+  ExitPlanMode: (input) => redact(asString(input.plan) ?? t.sessions.planProposed),
   AskUserQuestion: (input) =>
     asArray(input.questions)
       .map((item) => {
         const question = asObject(item);
         const options = asArray(question?.options).map((option) => {
           const { label, description } = asObject(option) ?? {};
-          return `- **${String(label)}**${description ? ` : ${String(description)}` : ''}`;
+          return `- ${t.sessions.option(String(label), String(description ?? ''))}`;
         });
         return redact([asString(question?.question) ?? '', '', ...options].join('\n'));
       })
@@ -55,7 +56,7 @@ function fromUser(entry: Json, id: string, at?: number): ChatItem[] {
       id: `${id}.command${index}`,
       role: 'tool',
       at,
-      tool: { name: 'Lancé par toi', summary: `$ ${oneLine(input, 160)}`, ...shown, done: true },
+      tool: { name: t.sessions.ranByYou, summary: `$ ${oneLine(input, 160)}`, ...shown, done: true },
     };
   });
   const said = text || images > 0;
@@ -66,7 +67,7 @@ function fromUser(entry: Json, id: string, at?: number): ChatItem[] {
 /** What the cockpit asked for its wall is not something the user said. */
 function ownRequest(item: ChatItem): ChatItem {
   if (item.role !== 'user' || !isCardRequest(item.text ?? '')) return item;
-  return { ...item, role: 'notice', text: 'Résumé demandé depuis le cockpit' };
+  return { ...item, role: 'notice', text: t.sessions.summaryAsked };
 }
 
 export function toChat(entries: Json[]): ChatItem[] {
@@ -79,7 +80,7 @@ export function toChat(entries: Json[]): ChatItem[] {
     const id = asString(entry.uuid) ?? String(items.length);
     const content = asObject(entry.message)?.content;
     if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
-      items.push({ id, role: 'notice', at, text: 'Contexte compacté' });
+      items.push({ id, role: 'notice', at, text: t.sessions.compacted });
     }
     if (entry.type === 'user') {
       for (const item of asArray(content)) {

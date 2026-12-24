@@ -4,6 +4,7 @@ import { api } from '../lib/api.ts';
 import { useStored } from '../lib/hooks.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { Dialog } from './dialog.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 interface Props {
   agents: Agent[];
@@ -52,7 +53,7 @@ export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
   };
 
   return (
-    <Dialog title="Nouvel agent" onClose={onClose} onSubmit={start}>
+    <Dialog title={t.common.newAgent} onClose={onClose} onSubmit={start}>
       <div className="choices">
         {agents.map(({ id, name, installed }) => (
           <button
@@ -68,29 +69,29 @@ export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
       </div>
       {agent && !agent.installed ? (
         <div className="hint">
-          <p>{agent.name} n’est pas installé sur ce Mac.</p>
+          <p>{t.start.notInstalled(agent.name)}</p>
           {agent.install && <code>{agent.install}</code>}
           <button type="button" className="soft" disabled={busy} onClick={() => void api.refreshAgents()}>
-            Vérifier à nouveau
+            {t.start.checkAgain}
           </button>
         </div>
       ) : agent && !agent.signedIn ? (
         <div className="hint">
-          <p>{agent.note ?? `Connecte ${agent.name} une fois avec ton abonnement.`}</p>
+          <p>{agent.note ?? t.start.connectOnce(agent.name)}</p>
           <button
             type="button"
             className="primary"
             disabled={busy}
             onClick={() => void run(() => api.signIn(agentId))}
           >
-            Connecter {agent.name}
+            {t.start.connect(agent.name)}
           </button>
         </div>
       ) : (
         <>
           {places ? (
             <label>
-              Projet
+              {t.start.project}
               <select value={where} onChange={(event) => setPlace(event.target.value)} required>
                 {places.map(({ id, name }) => (
                   <option key={id} value={id}>
@@ -101,12 +102,12 @@ export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
             </label>
           ) : (
             <label>
-              Dossier
+              {t.start.folder}
               <input
                 list="folders"
                 value={cwd}
                 onChange={(event) => setCwd(event.target.value)}
-                placeholder="/chemin/du/projet"
+                placeholder={t.start.folderExample}
                 required
               />
               <datalist id="folders">
@@ -118,31 +119,22 @@ export function NewAgent({ agents, sessions, attempt, onClose }: Props) {
           )}
           {agent?.takesPrompt ? (
             <label>
-              Demande
+              {t.start.request}
               <textarea
                 rows={5}
                 value={prompt}
                 autoFocus
                 onChange={(event) => setPrompt(event.target.value)}
                 required={places !== undefined}
-                placeholder={
-                  places
-                    ? `Ce que ${agent.name} doit faire`
-                    : 'Facultatif : tu peux aussi lui parler une fois la fenêtre ouverte'
-                }
+                placeholder={places ? t.start.whatToDo(agent.name) : t.start.optional}
               />
             </label>
           ) : (
-            <p className="hint">Tu lui parleras dans son terminal, une fois la fenêtre ouverte.</p>
+            <p className="hint">{t.start.inTerminal}</p>
           )}
-          {places && (
-            <p className="hint">
-              {agent?.name} ouvre un nouveau fil dans ce projet et travaille sur son propre service, avec ses
-              crédits.
-            </p>
-          )}
-          <button className="primary" disabled={busy || !ready} title="Cmd+Entrée">
-            {busy ? 'Lancement…' : `Lancer ${agent?.name}`}
+          {places && <p className="hint">{t.start.remote(agent?.name ?? '')}</p>}
+          <button className="primary" disabled={busy || !ready} title={t.start.key}>
+            {busy ? t.start.starting : t.start.start(agent?.name ?? '')}
           </button>
         </>
       )}

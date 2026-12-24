@@ -9,7 +9,7 @@ import { judge, observeClaude, type Facts } from '../src/server/sources/claude/s
 import { toolSummary } from '../src/server/sources/claude/tools.ts';
 import { parseSuggestion } from '../src/server/sources/claude/suggestions.ts';
 import { emptyHistory } from '../src/server/sources/history.ts';
-import { ASK_CARD } from '../src/shared/requests.ts';
+import { cardRequest } from '../src/shared/requests.ts';
 import { answered, said, text, tool } from './helpers/world.ts';
 
 const PLAN = 'mcp__ccd_turn__update_plan';
@@ -232,7 +232,7 @@ test('shows each kind of thing a person can send', () => {
     chat.map(({ role, text, images, tool }) => tool ?? [role, text, images]),
     [
       ['user', 'Look', 1],
-      { name: 'Lancé par toi', summary: '$ ls && pwd', input: 'ls && pwd', output: '/tmp', done: true },
+      { name: 'Run by you', summary: '$ ls && pwd', input: 'ls && pwd', output: '/tmp', done: true },
       ['user', 'And also this', undefined],
     ],
   );
@@ -243,7 +243,7 @@ test('the card and the request for it stay out of the conversation', () => {
   const entries = [
     said(1, 'Fix the total of the invoices'),
     answered(2, [text('- 📍 Invoices.\n- ✅ The total is right.\n\nLong answer.')]),
-    said(3, ASK_CARD),
+    said(3, cardRequest('claude')),
     answered(4, [text('📍 Invoices.\n✅ Nothing new.')]),
   ];
   assert.deepEqual(
@@ -251,7 +251,7 @@ test('the card and the request for it stay out of the conversation', () => {
     [
       ['user', 'Fix the total of the invoices'],
       ['agent', 'Long answer.'],
-      ['notice', 'Résumé demandé depuis le cockpit'],
+      ['notice', 'Summary asked for from the cockpit'],
     ],
   );
   // A request worded by an earlier version is still known for what it is.
@@ -273,7 +273,7 @@ test('a question and its answer read as a conversation', () => {
   assert.deepEqual(
     chat.map(({ role, text }) => [role, text]),
     [
-      ['agent', 'Which?\n\n- **A** : first\n- **B**'],
+      ['agent', 'Which?\n\n- **A**: first\n- **B**'],
       ['user', 'B'],
     ],
   );
@@ -310,12 +310,9 @@ test('a window shows the card of the agent, then its plan or its words', () => {
 });
 
 test('names actions as a person would', () => {
-  assert.equal(
-    toolSummary('mcp__Claude_Browser__browser_batch', { actions: [1, 2] }),
-    'Navigateur : 2 actions',
-  );
-  assert.equal(toolSummary('mcp__ccd_pr__get_status', {}), 'Claude Desktop : get status');
-  assert.equal(toolSummary('SendUserFile', { files: ['/tmp/a.png'] }), 'Envoie a.png');
+  assert.equal(toolSummary('mcp__Claude_Browser__browser_batch', { actions: [1, 2] }), 'Browser: 2 actions');
+  assert.equal(toolSummary('mcp__ccd_pr__get_status', {}), 'Claude Desktop: get status');
+  assert.equal(toolSummary('SendUserFile', { files: ['/tmp/a.png'] }), 'Sends a.png');
   assert.equal(toolSummary('Bash', { command: 'ls' }), 'ls');
 });
 

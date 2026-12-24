@@ -181,14 +181,14 @@ test('capy: shows its summary, its own agents, and asks for the summary in words
   const said = (items: ChatItem[]) => items.map((item) => [item.role, item.text ?? item.tool?.summary]);
   const latest = await source.messages('jam_01');
   assert.deepEqual(said(latest.items), [
-    ['notice', 'Résumé demandé depuis le cockpit'],
+    ['notice', 'Summary asked for from the cockpit'],
     ['tool', 'npm test'],
     ['agent', 'The payment page is ready.'],
   ]);
   // Everything fitted in one page, so nothing older is offered.
   assert.equal(latest.before, undefined);
   const older = await source.messages('jam_01', Date.parse('2026-01-02T09:15:00Z'));
-  assert.deepEqual(said(older.items), [['notice', 'Résumé demandé depuis le cockpit']]);
+  assert.deepEqual(said(older.items), [['notice', 'Summary asked for from the cockpit']]);
 
   assert.deepEqual((await source.describe()).places, [{ id: 'project_1', name: 'Shop' }]);
   assert.equal(await source.open('project_1', 'Add a page'), 'jam_09');

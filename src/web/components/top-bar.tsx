@@ -1,9 +1,10 @@
-import { ArrowUpCircle, Keyboard, ListChecks, Plus, Search, Settings, X } from 'lucide-react';
+import { ArrowUpCircle, Keyboard, Languages, ListChecks, Plus, Search, Settings, X } from 'lucide-react';
 import type { RefObject } from 'react';
 import type { PlanUsage } from '../../shared/types.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { Checklist, toggled } from './checklist.tsx';
 import { Menu } from './menu.tsx';
+import { LANGUAGES, LOCALES, locale, t, type Locale } from '../../shared/texts/index.ts';
 
 interface Props {
   agents: { id: string; name: string; count: number }[];
@@ -27,6 +28,7 @@ interface Props {
   onSuggestions: () => void;
   standing: boolean;
   onStanding: () => void;
+  onLanguage: (language: Locale) => void;
   dark: boolean;
   onTheme: () => void;
   onNew: () => void;
@@ -50,15 +52,12 @@ function Meter({ label, value }: { label: string; value?: number }) {
   // The limit comes into sight before it is reached.
   const level = value >= HIGH ? 'is-high' : value >= NEAR ? 'is-near' : '';
   return (
-    <span
-      className={`meter ${level}`}
-      title={`${Math.round(value)} % de la limite ${label}, d’après Claude Desktop`}
-    >
+    <span className={`meter ${level}`} title={t.bar.limit(Math.round(value), label)}>
       {label}
       <i>
         <b style={{ width: `${Math.min(100, value)}%` }} />
       </i>
-      {Math.round(value)} %
+      {t.bar.percent(Math.round(value))}
     </span>
   );
 }
@@ -69,15 +68,15 @@ export function TopBar(props: Props) {
     <header className="top">
       <button
         className={`review ${awaiting > 0 ? 'primary' : 'soft'}`}
-        title="Passe une à une les sessions qui t’attendent, avec leur résumé"
+        title={t.bar.reviewWhy}
         disabled={awaiting === 0}
         onClick={props.onReview}
       >
         <ListChecks size={15} />
-        {awaiting > 0 ? 'Faire le point' : 'Rien ne t’attend'}
+        {awaiting > 0 ? t.bar.review : t.bar.nothingAwaits}
         {awaiting > 0 && <b>{awaiting}</b>}
       </button>
-      <nav className="agents" aria-label="Agents à afficher">
+      <nav className="agents" aria-label={t.bar.agentsShown}>
         {props.agents.map(({ id, name, count }) => (
           <button
             key={id}
@@ -91,16 +90,12 @@ export function TopBar(props: Props) {
         ))}
       </nav>
       {props.unreachable.map(({ id, name }) => (
-        <span
-          key={id}
-          className="field is-down"
-          title={`Le cockpit réessaie tout seul. Ce qu’il montre de ${name} date de sa dernière réponse.`}
-        >
-          {name} ne répond pas
+        <span key={id} className="field is-down" title={t.bar.silentWhy(name)}>
+          {t.bar.silent(name)}
         </span>
       ))}
       <Checklist
-        label="Projets"
+        label={t.bar.projects}
         options={props.projects}
         checked={props.chosenProjects.filter((name) => props.projects.includes(name))}
         onChange={props.onProjects}
@@ -110,8 +105,8 @@ export function TopBar(props: Props) {
         <input
           ref={props.searchBox}
           value={props.search}
-          placeholder="Chercher"
-          aria-label="Chercher une session"
+          placeholder={t.bar.search}
+          aria-label={t.bar.searchLabel}
           onChange={(event) => props.onSearch(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return;
@@ -122,7 +117,7 @@ export function TopBar(props: Props) {
         {props.search ? (
           <button
             className="icon"
-            title="Effacer (Échap)"
+            title={t.bar.clear}
             onClick={() => {
               props.onSearch('');
               props.searchBox.current?.focus();
@@ -136,44 +131,50 @@ export function TopBar(props: Props) {
       </label>
       <span className="spacer" />
       {props.update && (
-        <button
-          className="field is-update"
-          title={`Une version plus récente du cockpit existe (${props.update}). Un clic copie la commande qui l’installe.`}
-          onClick={props.onUpdate}
-        >
-          <ArrowUpCircle size={14} /> Mise à jour
+        <button className="field is-update" title={t.bar.updateWhy(props.update)} onClick={props.onUpdate}>
+          <ArrowUpCircle size={14} /> {t.bar.update}
         </button>
       )}
-      <Meter label="5 h" value={usage?.fiveHour} />
-      <Meter label="7 j" value={usage?.sevenDay} />
-      <Menu className="icon" title="Réglages" label={<Settings size={16} />}>
+      <Meter label={t.bar.fiveHours} value={usage?.fiveHour} />
+      <Meter label={t.bar.sevenDays} value={usage?.sevenDay} />
+      <Menu className="icon" title={t.bar.settings} label={<Settings size={16} />}>
         <label>
           <input type="checkbox" checked={dark} onChange={props.onTheme} />
-          Thème sombre
+          {t.bar.dark}
         </label>
         <label>
           <input type="checkbox" checked={notifications} onChange={props.onNotifications} />
-          Me prévenir quand un agent m’attend
+          {t.bar.notifications}
         </label>
-        <label title="Utilise Remote Control, qui garde ces conversations sur les serveurs d’Anthropic">
+        <label title={t.bar.sharingWhy}>
           <input type="checkbox" checked={props.sharing} onChange={props.onSharing} />
-          Écrire aussi depuis Claude dans mes sessions d’ici
+          {t.bar.sharing}
         </label>
-        <label title="Ajoute un hook à tes réglages Claude Code, ou l’enlève. Environ 700 tokens par message">
+        <label title={t.bar.standingWhy}>
           <input type="checkbox" checked={props.standing} onChange={props.onStanding} />
-          Claude écrit le résumé de chaque tuile
+          {t.bar.standing}
         </label>
-        <label title="Ajoute un hook à tes réglages Claude Code, ou l’enlève">
+        <label title={t.bar.suggestionsWhy}>
           <input type="checkbox" checked={props.suggestions} onChange={props.onSuggestions} />
-          Réponses proposées par Claude Desktop
+          {t.bar.suggestions}
+        </label>
+        <label>
+          <Languages size={14} /> {t.bar.language}
+          <select value={locale} onChange={(event) => props.onLanguage(event.target.value as Locale)}>
+            {LOCALES.map((language) => (
+              <option key={language} value={language}>
+                {LANGUAGES[language]}
+              </option>
+            ))}
+          </select>
         </label>
         <button onClick={props.onShortcuts}>
-          <Keyboard size={14} /> Raccourcis clavier <kbd>?</kbd>
+          <Keyboard size={14} /> {t.bar.shortcuts} <kbd>?</kbd>
         </button>
-        <p className="menu-foot">Agent Cockpit{props.commit && ` · version ${props.commit}`}</p>
+        <p className="menu-foot">Agent Cockpit{props.commit && t.bar.version(props.commit)}</p>
       </Menu>
-      <button className="soft" title="Nouvel agent (N)" onClick={props.onNew}>
-        <Plus size={15} /> Nouvel agent
+      <button className="soft" title={t.bar.newAgentKey} onClick={props.onNew}>
+        <Plus size={15} /> {t.common.newAgent}
       </button>
     </header>
   );

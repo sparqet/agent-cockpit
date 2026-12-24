@@ -1,3 +1,5 @@
+import type { Locale } from './texts/index.ts';
+
 /** Vocabulary shared by the server and the interface; nothing here is specific to one agent. */
 
 export type Status = 'working' | 'attention' | 'error' | 'done' | 'idle' | 'unknown';
@@ -154,6 +156,8 @@ export interface CockpitState {
   commit?: string;
   sessions: Session[];
   agents: Agent[];
+  /** The language the cockpit speaks. */
+  locale: Locale;
   /** A newer commit of the cockpit exists where it was cloned from: its name, and the command that takes it. */
   update?: { commit: string; command: string };
   /** Agents whose own service does not answer: what the wall shows of them dates from its last answer. */

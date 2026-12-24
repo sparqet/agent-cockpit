@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { t } from '../shared/texts/index.ts';
 
 const COOKIE = 'cockpit';
 const YEAR = 365 * 24 * 60 * 60;
@@ -26,20 +27,19 @@ export function protect(app: FastifyInstance, token: string, port: number): void
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
   app.addHook('onRequest', async (request, reply) => {
     const { host, origin } = request.headers;
-    if (!host || !hosts.has(host)) return reply.code(403).send({ error: 'Hôte refusé' });
+    if (!host || !hosts.has(host)) return reply.code(403).send({ error: t.refused.host });
     if (origin && !hosts.has(origin.replace(/^http:\/\//, ''))) {
-      return reply.code(403).send({ error: 'Origine refusée' });
+      return reply.code(403).send({ error: t.refused.origin });
     }
     const { pathname, searchParams } = new URL(request.url, 'http://cockpit');
     if (pathname === '/' && searchParams.has('token')) {
       if (!sameSecret(searchParams.get('token') ?? undefined, token))
-        return reply.code(403).send('Lien refusé');
+        return reply.code(403).send(t.refused.link);
       const attributes = `HttpOnly; SameSite=Strict; Path=/; Max-Age=${YEAR}`;
       return reply.header('set-cookie', `${COOKIE}=${token}; ${attributes}`).redirect('/');
     }
     if (!sameSecret(cookie(request), token)) {
-      const message = 'Ouvre le cockpit avec la commande « agent-cockpit ».';
-      return reply.code(401).type('text/plain; charset=utf-8').send(message);
+      return reply.code(401).type('text/plain; charset=utf-8').send(t.refused.useCommand);
     }
   });
 }

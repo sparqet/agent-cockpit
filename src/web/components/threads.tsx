@@ -1,6 +1,7 @@
 import type { Session } from '../../shared/types.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { StatusIcon } from './status.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 interface Props {
   threads: Session[];
@@ -28,7 +29,7 @@ export function Threads({ threads, nameOf, onOpen, more = 0, onMore }: Props) {
       {more > 0 && (
         <li>
           <button className="more" onClick={onMore}>
-            + {more} autre{more > 1 ? 's' : ''}
+            {t.agents.more(more)}
           </button>
         </li>
       )}

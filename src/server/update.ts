@@ -30,7 +30,7 @@ export async function newerCommit(root = ROOT): Promise<string | undefined> {
 export function updateCommand(root = ROOT): string {
   const folder = root.replace(/\/$/, '');
   const quoted = PLAIN.test(folder) ? folder : `'${folder.replaceAll("'", `'\\''`)}'`;
-  return `cd ${quoted} && git pull && npm start`;
+  return `cd ${quoted} && git pull && npm install && npm start`;
 }
 
 /** Tells whether an update exists: at start, then a few times a day. Returns what stops it. */

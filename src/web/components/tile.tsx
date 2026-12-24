@@ -16,6 +16,7 @@ import { SessionTitle } from './session-title.tsx';
 import { StatusIcon } from './status.tsx';
 import { Threads } from './threads.tsx';
 import { Columns } from './wall.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 const SCREEN_LINES = 4;
 const MAX_THREADS = 4;
@@ -183,33 +184,33 @@ function TileView(props: Props) {
           {!screen && !both && (
             <button
               className={`icon ${live ? 'on' : ''}`}
-              title={live ? 'Revenir au résumé' : 'Suivre la discussion ici'}
+              title={live ? t.tile.backToSummary : t.tile.followHere}
               onClick={() => showLive(!live)}
             >
               {live ? <AlignLeft size={13} /> : <MessagesSquare size={13} />}
             </button>
           )}
-          <button className="icon" title="Renommer" onClick={() => setRenaming(true)}>
+          <button className="icon" title={t.common.rename} onClick={() => setRenaming(true)}>
             <Pencil size={13} />
           </button>
-          <button className="icon" title="Ranger dans une feature" onClick={() => onFile(session)}>
+          <button className="icon" title={t.tile.putInFeature} onClick={() => onFile(session)}>
             <FolderPlus size={13} />
           </button>
           <button
             className={`icon ${session.pinned ? 'on' : ''}`}
-            title={session.pinned ? 'Détacher' : 'Épingler'}
+            title={session.pinned ? t.tile.unpin : t.tile.pin}
             onClick={() => void attempt(() => api.mark(session.key, { pinned: !session.pinned }))}
           >
             <Pin size={13} />
           </button>
           <button
             className="icon"
-            title={session.settled ? 'Remettre avec les autres' : 'Terminée : la ranger'}
+            title={session.settled ? t.tile.putBack : t.tile.putAway}
             onClick={() => onSettle(session)}
           >
             {session.settled ? <Undo2 size={13} /> : <Check size={14} />}
           </button>
-          <button className="icon" title="Agrandir" onClick={expand}>
+          <button className="icon" title={t.tile.enlarge} onClick={expand}>
             <Maximize2 size={13} />
           </button>
         </div>
@@ -218,15 +219,15 @@ function TileView(props: Props) {
       <div className="tile-main">
         <div className="tile-body" hidden={talking && !both} onClick={read}>
           <p className="where">
-            {session.project} · <time title={`Dernière activité : ${exactTime(session.lastAt)}`}>{when}</time>
-            {pr && ` · PR n° ${pr.number}`}
+            {session.project} · <time title={t.tile.lastActivity(exactTime(session.lastAt))}>{when}</time>
+            {pr && ` · ${t.common.pullRequest(pr.number)}`}
           </p>
           {screen ? (
             <pre className="screen">
               {screen
                 .filter((line) => line.trim() !== '')
                 .slice(-SCREEN_LINES)
-                .join('\n') || 'Démarrage…'}
+                .join('\n') || t.tile.starting}
             </pre>
           ) : (
             <CardView session={session} request={request} attempt={attempt} onSent={sending} />
@@ -239,12 +240,8 @@ function TileView(props: Props) {
                 <span title={session.topic}>
                   {session.topic ? `📍 ${session.topic}` : `${session.project} · ${when}`}
                 </span>
-                <button
-                  className="link"
-                  title="Remet le résumé à la place de la discussion"
-                  onClick={() => showLive(false)}
-                >
-                  Résumé
+                <button className="link" title={t.tile.summaryBack} onClick={() => showLive(false)}>
+                  {t.common.summary}
                 </button>
               </p>
             )}

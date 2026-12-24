@@ -30,6 +30,7 @@ import { SessionTitle } from './session-title.tsx';
 import { StatusIcon } from './status.tsx';
 import { Threads } from './threads.tsx';
 import { Terminal } from './terminal.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 /** Time left to see one's answer leave, before the next session that awaits comes. */
 const BEFORE_NEXT = 900;
@@ -75,25 +76,21 @@ function over(element: Element, place: DOMRect): string {
 /** Which windows write in this conversation: the user may have it open in Claude too. */
 function Whereabouts({ session, attempt }: Pick<Props, 'session' | 'attempt'>) {
   if (session.reach === 'desktop') {
-    return (
-      <p className="hint">
-        La même session que dans Claude Desktop. Ton message y part sans que tu quittes cette page.
-      </p>
-    );
+    return <p className="hint">{t.focus.sameAsDesktop}</p>;
   }
   if (session.agent !== 'claude' || session.reach !== 'direct') return null;
   if (session.terminal?.shared) {
-    return <p className="hint">Partagée avec Claude : tu peux aussi y écrire là-bas.</p>;
+    return <p className="hint">{t.focus.shared}</p>;
   }
   return (
     <p className="hint">
-      Pour écrire aussi depuis Claude :
+      {t.focus.share}
       <button
         className="link"
-        title="Utilise Remote Control, qui garde la conversation sur les serveurs d’Anthropic"
+        title={t.focus.shareWhy}
         onClick={() => void attempt(() => api.act(session.key, 'share'))}
       >
-        activer le partage
+        {t.focus.shareLink}
       </button>
     </p>
   );
@@ -191,7 +188,7 @@ export function Focus(props: Props) {
         <header>
           <button
             className={`icon ${listed ? 'on' : ''}`}
-            title={listed ? 'Masquer la liste des sessions' : 'Afficher la liste des sessions'}
+            title={listed ? t.focus.hideList : t.focus.showList}
             onClick={() => setListed(!listed)}
           >
             <PanelLeft size={15} />
@@ -212,7 +209,7 @@ export function Focus(props: Props) {
             attempt={attempt}
           />
           {!renaming && (
-            <button className="icon" title="Renommer" onClick={() => setRenaming(true)}>
+            <button className="icon" title={t.common.rename} onClick={() => setRenaming(true)}>
               <Pencil size={14} />
             </button>
           )}
@@ -220,23 +217,23 @@ export function Focus(props: Props) {
             <nav className="switch">
               {(['conversation', 'terminal'] as const).map((name) => (
                 <button key={name} className={view === name ? 'on' : ''} onClick={() => setChoice(name)}>
-                  {name === 'terminal' ? 'Terminal' : 'Conversation'}
+                  {t.focus[name]}
                 </button>
               ))}
             </nav>
           )}
           {session.canOpen && (
             <button className="soft" onClick={() => void attempt(() => api.act(session.key, 'open'))}>
-              <ExternalLink size={14} /> Ouvrir dans Claude
+              <ExternalLink size={14} /> {t.focus.openInClaude}
             </button>
           )}
           {terminal && (
             <ConfirmButton
-              confirm="Confirmer l’arrêt"
-              title="Arrête cet agent et ferme son terminal"
+              confirm={t.focus.stopConfirm}
+              title={t.focus.stopWhy}
               onConfirm={() => void attempt(() => api.act(session.key, 'stop'))}
             >
-              <Power size={14} /> Arrêter
+              <Power size={14} /> {t.focus.stop}
             </ConfirmButton>
           )}
           <button
@@ -247,24 +244,18 @@ export function Focus(props: Props) {
             }}
           >
             {session.settled ? <Undo2 size={14} /> : <Check size={14} />}
-            {session.settled ? 'Rouvrir' : 'Terminé'}
+            {session.settled ? t.focus.reopen : t.focus.finished}
           </button>
           {review && (
-            <span className="review-rank">
-              Le point · {review.rank} sur {review.total}
-            </span>
+            <span className="review-rank">{t.focus.rank(t.common.of(review.rank, review.total))}</span>
           )}
           {(review || others > 0) && (
-            <button
-              className={review ? 'primary' : 'soft'}
-              title="Passe à la session suivante qui t’attend"
-              onClick={onNext}
-            >
-              {review ? (others > 0 ? 'Suivante' : 'Terminer') : `Suivante à toi · ${others}`}
+            <button className={review ? 'primary' : 'soft'} title={t.focus.nextWhy} onClick={onNext}>
+              {review ? (others > 0 ? t.focus.next : t.focus.end) : t.focus.nextForYou(others)}
               <ArrowRight size={14} />
             </button>
           )}
-          <button className="icon" title="Réduire (Échap)" onClick={leave}>
+          <button className="icon" title={t.focus.reduce} onClick={leave}>
             <Minimize2 size={16} />
           </button>
         </header>
@@ -282,26 +273,22 @@ export function Focus(props: Props) {
                         className="summary-fold"
                         aria-expanded={unfolded && summed}
                         disabled={!summed}
-                        title={unfolded ? 'Replier le résumé' : 'Voir le résumé affiché sur la tuile'}
+                        title={unfolded ? t.focus.foldSummary : t.focus.seeSummary}
                         onClick={() => setUnfolded(!unfolded)}
                       >
-                        <ChevronRight size={13} /> Résumé
+                        <ChevronRight size={13} /> {t.common.summary}
                       </button>
                       <span className="summary-note">
-                        {request.pending
-                          ? 'Il s’écrit…'
-                          : stale
-                            ? 'Il date d’avant la dernière réponse.'
-                            : !summed && 'Cette session n’en a pas encore.'}
+                        {request.pending ? t.focus.writing : stale ? t.focus.stale : !summed && t.focus.none}
                       </span>
                       {/* Claude writes it again with each answer: asking is for one that fell behind. */}
                       {request.can && (stale || !summed) && (
                         <button
                           className="soft summary-refresh"
-                          title="Lui envoie un message. Compte comme un message."
+                          title={t.common.sendsMessage}
                           onClick={request.ask}
                         >
-                          <RefreshCw size={12} /> {summed ? 'Actualiser le résumé' : 'Demander le résumé'}
+                          <RefreshCw size={12} /> {summed ? t.focus.refreshSummary : t.common.askSummary}
                         </button>
                       )}
                     </div>
@@ -350,31 +337,31 @@ export function Focus(props: Props) {
           <aside>
             {tasks.length > 0 && (
               <div>
-                <h3>Étapes</h3>
+                <h3>{t.focus.steps}</h3>
                 <TaskList tasks={tasks} />
               </div>
             )}
             {opener && (
               <div>
-                <h3>Ouverte par</h3>
+                <h3>{t.focus.openedBy}</h3>
                 <Threads threads={[opener]} nameOf={nameOf} onOpen={onOpen} />
               </div>
             )}
             {opened.length > 0 && (
               <div>
-                <h3>Sous-sessions</h3>
+                <h3>{t.focus.subSessions}</h3>
                 <Threads threads={opened} nameOf={nameOf} onOpen={onOpen} />
               </div>
             )}
             {given.length > 0 && (
               <div>
-                <h3>Fait travailler</h3>
+                <h3>{t.focus.givesWorkTo}</h3>
                 <Threads threads={given} nameOf={nameOf} onOpen={onOpen} />
               </div>
             )}
             {subAgents.length > 0 && (
               <div>
-                <h3>Sous-agents</h3>
+                <h3>{t.focus.subAgents}</h3>
                 <p>{countAgents(subAgents)}</p>
                 <TaskList
                   tasks={latestAgents(subAgents).map(({ title, status }) => ({
@@ -386,16 +373,16 @@ export function Focus(props: Props) {
             )}
             {pullRequests.length > 0 && (
               <div>
-                <h3>Pull requests</h3>
+                <h3>{t.focus.pullRequests}</h3>
                 {pullRequests.map((pr) => (
                   <a key={pr.url} href={pr.url} target="_blank" rel="noreferrer">
-                    <GitPullRequest size={13} /> {pr.repo.split('/').at(-1)} n° {pr.number}
+                    <GitPullRequest size={13} /> {pr.repo.split('/').at(-1)} {t.common.pullRequest(pr.number)}
                   </a>
                 ))}
               </div>
             )}
             <div>
-              <h3>Contexte</h3>
+              <h3>{t.focus.context}</h3>
               <p>
                 {agentName}
                 {session.model && ` · ${session.model}`}

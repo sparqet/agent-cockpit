@@ -1,5 +1,6 @@
 import { useRef, type PointerEvent } from 'react';
 import { MAX_HEIGHT, MIN_HEIGHT, type Size } from '../../shared/types.ts';
+import { t } from '../../shared/texts/index.ts';
 
 /** Heights go by steps, so that windows side by side are easily given the same one. */
 const STEP = 10;
@@ -51,7 +52,7 @@ export function Grip({ span, columns, onPreview, onDone }: Props) {
   return (
     <span
       className="grip"
-      title="Tirer pour redimensionner. Double-clic : taille automatique"
+      title={t.tile.resize}
       onPointerDown={start}
       onPointerMove={(event) => {
         const size = sizeAt(event);

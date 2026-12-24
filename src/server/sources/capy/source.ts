@@ -13,6 +13,7 @@ import {
   type CapyProject,
   type CapyThread,
 } from './parse.ts';
+import { t } from '../../../shared/texts/index.ts';
 
 const AGENT = 'capy';
 const WATCHED = 45_000;
@@ -72,9 +73,9 @@ export function observeCapy(thread: CapyThread, repo?: string, known: Gist = {})
   // A thread that rests with something for the user to do is waiting for them.
   const status = thread.needsUser || (own === 'done' && todo) ? 'attention' : own;
   const fallback = {
-    attention: 'Capy attend ta réponse',
-    error: 'Le fil s’est terminé en erreur',
-    working: thread.status === 'waiting' ? 'En pause, reprend tout seul' : 'Au travail',
+    attention: t.capy.awaitsAnswer,
+    error: t.capy.failed,
+    working: thread.status === 'waiting' ? t.capy.paused : t.capy.atWork,
   }[status as string];
   const told = state ?? headline(known.said ?? '');
   // The summary tells what to do to someone who forgot the rest; a question alone needs the conversation.
@@ -103,7 +104,7 @@ export function observeCapy(thread: CapyThread, repo?: string, known: Gist = {})
 /** What the cockpit asked for its wall is not something the user said, and the summary is for the wall. */
 function shown(item: ChatItem): ChatItem[] {
   if (item.role === 'user' && isCardRequest(item.text ?? '')) {
-    return [{ ...item, role: 'notice', text: 'Résumé demandé depuis le cockpit' }];
+    return [{ ...item, role: 'notice', text: t.sessions.summaryAsked }];
   }
   if (item.role !== 'agent') return [item];
   const text = readStanding(item.text ?? '').rest.trim();
@@ -167,6 +168,10 @@ export class CapySource implements Source {
     void this.#tools.close();
   }
 
+  retell(): void {
+    void this.refresh();
+  }
+
   async refresh(): Promise<void> {
     // One at a time: the server answers its calls one after the other anyway.
     if (this.#refreshing || this.#stopped) return;
@@ -227,7 +232,7 @@ export class CapySource implements Source {
   /** Opens a new thread in one of the user's Capy projects. Returns its id. */
   async open(project: string, text: string): Promise<string> {
     const [thread] = parseThreads(await this.#tools.call('capy_new', { project, text }));
-    if (!thread) throw new Error('Capy n’a pas dit quel fil il a ouvert.');
+    if (!thread) throw new Error(t.capy.noThread);
     this.#report(thread);
     this.#awaitedUntil = Date.now() + AWAITED.during;
     setTimeout(() => void this.refresh(), 2000).unref();
@@ -246,7 +251,7 @@ export class CapySource implements Source {
       await this.#readProjects();
       return { ...agent, places: this.#projects.map(({ id, name }) => ({ id, name })) };
     } catch {
-      return { ...agent, places: [], note: 'Capy ne répond pas : vérifie sa connexion.' };
+      return { ...agent, places: [], note: t.capy.unreachable };
     }
   }
 

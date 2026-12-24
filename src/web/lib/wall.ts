@@ -1,3 +1,4 @@
+import { t } from '../../shared/texts/index.ts';
 import type { Feature, Session, Status, SubAgent, ChatItem } from '../../shared/types.ts';
 
 const HOUR = 60 * 60_000;
@@ -96,12 +97,12 @@ export interface Spot {
 const BY_STATE = ['attention', 'working', 'ready'];
 
 /** The first that holds a card takes it. Finished ones are shown last. */
-const SECTIONS: { name: string; title: string; holds: (card: Card) => boolean }[] = [
-  { name: 'settled', title: 'Terminées', holds: ({ session }) => session.settled },
-  { name: 'pinned', title: 'Épinglées', holds: ({ session }) => session.pinned },
-  { name: 'attention', title: 'À toi', holds: awaitsUser },
-  { name: 'working', title: 'Au travail', holds: ({ status }) => status === 'working' },
-  { name: 'ready', title: 'Au repos', holds: () => true },
+const SECTIONS: { name: keyof typeof t.sections; holds: (card: Card) => boolean }[] = [
+  { name: 'settled', holds: ({ session }) => session.settled },
+  { name: 'pinned', holds: ({ session }) => session.pinned },
+  { name: 'attention', holds: awaitsUser },
+  { name: 'working', holds: ({ status }) => status === 'working' },
+  { name: 'ready', holds: () => true },
 ];
 
 /**
@@ -116,9 +117,9 @@ export function inSections(cards: Card[], held: ReadonlyMap<string, Spot> = new 
     return spot && BY_STATE.includes(own) && BY_STATE.includes(spot.section) ? spot.section : own;
   };
   const groups = Map.groupBy(cards, sectionOf);
-  return [...SECTIONS.slice(1), ...SECTIONS.slice(0, 1)].flatMap(({ name, title }) => {
+  return [...SECTIONS.slice(1), ...SECTIONS.slice(0, 1)].flatMap(({ name }) => {
     const group = groups.get(name)?.toSorted(byPlace);
-    return group ? [{ name, title, cards: atTheirSpots(group, name, held) }] : [];
+    return group ? [{ name, title: t.sections[name], cards: atTheirSpots(group, name, held) }] : [];
   });
 }
 
@@ -170,32 +171,41 @@ function normalize(text: string): string {
 
 export function ago(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000);
-  if (minutes < 1) return 'à l’instant';
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 1) return t.time.now;
+  if (minutes < 60) return t.time.minutes(minutes);
   const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} j`;
+  return hours < 24 ? t.time.hours(hours) : t.time.days(Math.floor(hours / 24));
 }
 
-const EXACT = new Intl.DateTimeFormat('fr', { dateStyle: 'medium', timeStyle: 'short' });
+const formats = new Map<string, Intl.DateTimeFormat>();
 
-/** « 24 déc. 2026, 14:32 »: what « 3 h » stands for. */
-export const exactTime = (at: number): string => EXACT.format(at);
+/** A date in the language of the cockpit. Its format is made once: a conversation holds hundreds of hours. */
+function written(at: number, options: Intl.DateTimeFormatOptions): string {
+  const key = `${t.dates} ${JSON.stringify(options)}`;
+  const format = formats.get(key) ?? new Intl.DateTimeFormat(t.dates, options);
+  formats.set(key, format);
+  return format.format(at);
+}
 
-const CLOCK = new Intl.DateTimeFormat('fr', { hour: '2-digit', minute: '2-digit' });
-const DAY = new Intl.DateTimeFormat('fr', { weekday: 'long', day: 'numeric', month: 'long' });
-const DAY_OF_A_YEAR = new Intl.DateTimeFormat('fr', { day: 'numeric', month: 'long', year: 'numeric' });
+/** « Dec 24, 2026, 2:32 PM »: what « 3 h » stands for. */
+export const exactTime = (at: number): string => written(at, { dateStyle: 'medium', timeStyle: 'short' });
+
 const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 
-/** « 14:32 » */
-export const hourOf = (at: number): string => CLOCK.format(at);
+/** « 2:32 PM » */
+export const hourOf = (at: number): string => written(at, { timeStyle: 'short' });
 
-/** « Aujourd’hui », « Hier », then « mardi 22 décembre »: the day something was said, seen from now. */
+/** « Today », « Yesterday », then « Tuesday, December 22 »: the day something was said, seen from now. */
 export function dayOf(at: number, now: number): string {
   const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
-  if (days <= 0) return 'Aujourd’hui';
-  if (days === 1) return 'Hier';
+  if (days <= 0) return t.time.today;
+  if (days === 1) return t.time.yesterday;
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
-  return (sameYear ? DAY : DAY_OF_A_YEAR).format(at);
+  return written(at, {
+    day: 'numeric',
+    month: 'long',
+    ...(sameYear ? { weekday: 'long' } : { year: 'numeric' }),
+  });
 }
 
 /** For each line of a conversation, the day it opens: named once, above the first line of that day. */
@@ -211,14 +221,11 @@ export function openedDays(times: (number | undefined)[], now: number): (string 
 
 const MAX_AGENTS = 8;
 
-/** « 2 sous-agents au travail, 5 ont fini » */
+/** « 2 sub-agents at work, 5 done » */
 export function countAgents(agents: SubAgent[]): string {
   const running = agents.filter(({ status }) => status === 'running').length;
   const over = agents.length - running;
-  const named = (count: number) => `${count} sous-agent${count > 1 ? 's' : ''}`;
-  if (running === 0) return `${named(over)}, ${over > 1 ? 'tous ont fini' : 'il a fini'}`;
-  const rest = over > 0 ? `, ${over} ${over > 1 ? 'ont' : 'a'} fini` : '';
-  return `${named(running)} au travail${rest}`;
+  return running === 0 ? t.agents.over(over) : t.agents.working(running, over);
 }
 
 /** Those at work first, then the latest ones that are over. */
@@ -264,10 +271,10 @@ export function foldCalls(items: ChatItem[]): (ChatItem | Calls)[] {
   return folded;
 }
 
-/** « 7 actions », « 7 actions, dont 1 en échec » */
+/** « 7 actions », « 7 actions, 1 failed » */
 export function countCalls(calls: ChatItem[]): string {
   const failed = calls.filter(({ tool }) => tool?.failed).length;
-  return `${calls.length} actions${failed > 0 ? `, dont ${failed} en échec` : ''}`;
+  return t.chat.actions(calls.length, failed);
 }
 
 /** The last request and what was answered since: what a small window has room for. */

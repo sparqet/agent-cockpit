@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { LOCALES } from '../shared/texts/index.ts';
 
 const schema = z.object({
   port: z.number().int().min(1024).max(65535).default(4400),
@@ -15,6 +16,8 @@ const schema = z.object({
   sharing: z.boolean().default(false),
   /** Groups of sessions made by the user. */
   features: z.array(z.object({ name: z.string().min(1), color: z.number().int().min(0) })).default([]),
+  /** Language of the cockpit itself; the system language when absent. */
+  locale: z.enum(LOCALES).optional(),
   /** Dictation language; the system language when absent. */
   language: z.string().optional(),
   /** Agents to add to the built-in list: any command-line program. */

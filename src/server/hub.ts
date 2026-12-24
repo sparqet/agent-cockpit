@@ -4,6 +4,7 @@ import { projectName } from './projects.ts';
 import { sessionKey, type Observed, type Sink } from './sources/source.ts';
 import type { Marks, Store } from './store.ts';
 import type { AgentTerminal } from './terminals.ts';
+import { t } from '../shared/texts/index.ts';
 
 /** Sessions older than this are left out, unless pinned or running. */
 const HORIZON = 14 * 24 * 60 * 60_000;
@@ -53,6 +54,7 @@ export class Hub implements Sink {
     standing: false,
     sharing: false,
     features: [],
+    locale: 'en',
   };
 
   constructor(store: Store, onNeed: (session: Session) => void) {
@@ -72,6 +74,11 @@ export class Hub implements Sink {
 
   remove(key: string): void {
     if (this.#observed.delete(key)) this.#touch(key);
+  }
+
+  /** Describes every session again: the cockpit now speaks another language. */
+  retell(): void {
+    for (const key of this.#sessions.keys()) this.#touch(key);
   }
 
   messages(key: string): void {
@@ -250,7 +257,7 @@ function buildSession(
     key,
     agent,
     id: observed?.id ?? key.slice(agent.length + 1),
-    title: marks.title ?? observed?.title ?? observed?.mission ?? 'Nouvelle session',
+    title: marks.title ?? observed?.title ?? observed?.mission ?? t.sessions.untitled,
     mission: observed?.mission,
     topic: observed?.topic,
     request: observed?.request,
@@ -296,7 +303,7 @@ function buildSession(
     };
     if (terminal.failed) {
       session.status = 'error';
-      session.headline = 'L’agent n’a pas pu démarrer';
+      session.headline = t.sessions.couldNotStart;
     } else if (!observed?.live) {
       session.status = terminal.active ? 'working' : 'idle';
       session.lastAt = Math.max(lastAt, Math.floor(terminal.lastOutput / 10_000) * 10_000);

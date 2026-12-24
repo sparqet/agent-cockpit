@@ -1,6 +1,7 @@
 import { FolderMinus, FolderPlus } from 'lucide-react';
 import type { Session } from '../../shared/types.ts';
 import { useDrop } from './feature-box.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 interface Props {
   session: Session;
@@ -15,11 +16,11 @@ export function DropBar({ session, onNew, onOut }: Props) {
   return (
     <div className="drop-bar">
       <div className={create.over ? 'is-over' : ''} {...create.handlers}>
-        <FolderPlus size={16} /> Nouvelle feature
+        <FolderPlus size={16} /> {t.common.newFeature}
       </div>
       {session.feature && (
         <div className={leave.over ? 'is-over' : ''} {...leave.handlers}>
-          <FolderMinus size={16} /> Sortir de « {session.feature} »
+          <FolderMinus size={16} /> {t.common.leaveFeature(session.feature)}
         </div>
       )}
     </div>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { SendButton } from './send-button.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 interface Props {
   session: Session;
@@ -29,7 +30,7 @@ export function Answers({ session, attempt, onSent }: Props) {
       {session.choices.map(({ label, message }) => (
         <SendButton
           key={label}
-          title={message === label ? 'Envoyer cette réponse' : message}
+          title={message === label ? t.composer.sendThis : message}
           disabled={busy}
           onSend={() => void send(message)}
         >

@@ -4,6 +4,7 @@ import type { Feature, Status } from '../../shared/types.ts';
 import type { Card } from '../lib/wall.ts';
 import { StatusIcon } from './status.tsx';
 import { Wall } from './wall.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 /** Muted, and away from the colours that mean a state: blue, amber, red and green. */
 const COLORS = ['#9b7fe0', '#d9739f', '#3fa9a0', '#b98252', '#8f9f3c', '#7c8fa8'];
@@ -69,7 +70,7 @@ export function FeatureBox({ feature, cards, folded, onFold, onRename, onDrop, c
       <header>
         <button
           className="icon"
-          title={folded ? 'Déplier' : 'Replier'}
+          title={folded ? t.feature.unfold : t.feature.fold}
           aria-expanded={!folded}
           onClick={onFold}
         >
@@ -80,7 +81,7 @@ export function FeatureBox({ feature, cards, folded, onFold, onRename, onDrop, c
             autoFocus
             defaultValue={feature.name}
             maxLength={40}
-            aria-label="Nom de la feature"
+            aria-label={t.feature.name}
             onFocus={(event) => event.target.select()}
             onBlur={(event) => rename(event.target.value)}
             onKeyDown={(event) => {
@@ -90,7 +91,7 @@ export function FeatureBox({ feature, cards, folded, onFold, onRename, onDrop, c
           />
         ) : (
           <h2>
-            <button title="Renommer" onClick={() => setRenaming(true)}>
+            <button title={t.common.rename} onClick={() => setRenaming(true)}>
               {feature.name} <Pencil size={12} />
             </button>
           </h2>

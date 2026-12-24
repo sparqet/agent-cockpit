@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { t } from '../../shared/texts/index.ts';
 
 interface Props {
   session: Session;
@@ -42,7 +43,7 @@ export function SessionTitle({ session, as: Heading, renaming, onRename, onDone,
       autoFocus
       defaultValue={title}
       maxLength={80}
-      aria-label="Nom de la session"
+      aria-label={t.feature.sessionName}
       onFocus={(event) => event.target.select()}
       onBlur={(event) => rename(event.target.value)}
       onKeyDown={(event) => {

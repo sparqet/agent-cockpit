@@ -154,9 +154,9 @@ test('a window the user is on stays at its spot, whatever its agent does', () =>
 test('counts the agents a thread gave work to, those at work first', () => {
   const agent = (id: string, status: 'running' | 'done') => ({ id, title: id, status });
   const done = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((id) => agent(id, 'done'));
-  assert.equal(countAgents([agent('x', 'running'), ...done]), '1 sous-agent au travail, 9 ont fini');
-  assert.equal(countAgents([agent('x', 'running'), agent('y', 'running')]), '2 sous-agents au travail');
-  assert.equal(countAgents(done.slice(0, 1)), '1 sous-agent, il a fini');
+  assert.equal(countAgents([agent('x', 'running'), ...done]), '1 sub-agent at work, 9 done');
+  assert.equal(countAgents([agent('x', 'running'), agent('y', 'running')]), '2 sub-agents at work');
+  assert.equal(countAgents(done.slice(0, 1)), '1 sub-agent, done');
   assert.deepEqual(
     latestAgents([...done, agent('x', 'running')]).map(({ id }) => id),
     ['x', 'c', 'd', 'e', 'f', 'g', 'h', 'i'],
@@ -179,7 +179,7 @@ test('folds a long run of actions and keeps the last one in sight', () => {
     ['a', 'calls-c1:3', 'c4', 'b', 'c5'],
   );
   const [, run] = folded;
-  assert.equal(run && 'calls' in run && countCalls(run.calls), '3 actions, dont 1 en échec');
+  assert.equal(run && 'calls' in run && countCalls(run.calls), '3 actions, 1 failed');
 });
 
 test('a small window shows the last request and what was answered since', () => {
@@ -194,19 +194,19 @@ test('a small window shows the last request and what was answered since', () => 
 test('a conversation names each day once, and each message has its hour', () => {
   const at = (day: number, hour: number, minute = 0) => new Date(2026, 5, day, hour, minute).getTime();
   const now = at(12, 18);
-  assert.equal(hourOf(at(12, 9, 5)), '09:05');
+  assert.equal(hourOf(at(12, 9, 5)), '9:05 AM');
   assert.deepEqual(
     [at(12, 0), at(11, 23, 59), at(9, 12), new Date(2025, 11, 31, 12).getTime()].map((time) =>
       dayOf(time, now),
     ),
-    ['Aujourd’hui', 'Hier', 'mardi 9 juin', '31 décembre 2025'],
+    ['Today', 'Yesterday', 'Tuesday, June 9', 'December 31, 2025'],
   );
   // An action without a time belongs to the day of what is around it.
   assert.deepEqual(openedDays([at(11, 10), at(11, 22), undefined, at(12, 8), at(12, 9)], now), [
-    'Hier',
+    'Yesterday',
     undefined,
     undefined,
-    'Aujourd’hui',
+    'Today',
     undefined,
   ]);
 });

@@ -74,6 +74,11 @@ export class HistoryIndex {
     });
   }
 
+  /** Reports every conversation again. */
+  retell(): void {
+    for (const { history } of this.#entries.values()) this.#onChange(history);
+  }
+
   stop(): void {
     this.#watcher?.close();
   }

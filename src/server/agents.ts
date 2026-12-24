@@ -6,6 +6,7 @@ import type { Config } from './config.ts';
 import { agentEnv } from './lib/env.ts';
 import { run } from './lib/run.ts';
 import { asObject } from './lib/values.ts';
+import { t } from '../shared/texts/index.ts';
 
 export interface AgentProgram {
   id: string;
@@ -101,8 +102,7 @@ export async function listAgents(config: Config): Promise<Agent[]> {
   if (claude?.installed) {
     const signIn = await claudeSignIn();
     claude.signedIn = signIn === 'subscription';
-    if (signIn === 'billed')
-      claude.note = 'Claude Code est relié à une clé API facturée, pas à ton abonnement.';
+    if (signIn === 'billed') claude.note = t.refused.billedNote;
   }
   return agents;
 }

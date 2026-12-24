@@ -19,6 +19,7 @@ import { onMessages } from '../lib/cockpit.ts';
 import { prefersStill, useNow } from '../lib/hooks.ts';
 import { countCalls, foldCalls, hourOf, lastExchange, openedDays } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 const NEAR_BOTTOM = 120;
 const DAY_CHECK = 10 * 60_000;
@@ -55,7 +56,7 @@ function CopyButton({ text }: { text: () => string }) {
       () => undefined,
     );
   return (
-    <button className="icon copy" title={copied ? 'Copié' : 'Copier'} onClick={copy}>
+    <button className="icon copy" title={copied ? t.chat.copied : t.chat.copy} onClick={copy}>
       {copied ? <Check size={13} /> : <Copy size={13} />}
     </button>
   );
@@ -75,7 +76,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   );
 }
 
-/** « 45 s », then « 2 min 05 » */
+/** « 45 s », then « 2 min 05 »: the same in every language of the cockpit. */
 function lasted(milliseconds: number): string {
   const seconds = Math.max(0, Math.floor(milliseconds / 1000));
   if (seconds < 60) return `${seconds} s`;
@@ -124,7 +125,7 @@ const COMPONENTS: Components = {
     </a>
   ),
   // A remote image would tell its server that the conversation was read.
-  img: ({ alt }) => <em>[image{alt ? ` : ${alt}` : ''}]</em>,
+  img: ({ alt }) => <em>{t.chat.image(alt ?? '')}</em>,
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
 };
 
@@ -162,7 +163,7 @@ function ItemView({ item, fresh }: { item: ChatItem; fresh: boolean }) {
       </Markdown>
       {item.images && (
         <p className="attached">
-          <Image size={13} /> {item.images > 1 ? `${item.images} images jointes` : 'Image jointe'}
+          <Image size={13} /> {t.chat.images(item.images)}
         </p>
       )}
       {item.at !== undefined && <time className="at">{hourOf(item.at)}</time>}
@@ -272,10 +273,10 @@ export function Conversation({ sessionKey, outgoing, agent, working, recent }: P
   // The action under way is already the last line of the conversation.
   const doing = working?.doing === shown.at(-1)?.tool?.summary ? undefined : working?.doing;
   const thinking = !working
-    ? leaving.length > 0 && `Envoi à ${agent.name}…`
+    ? leaving.length > 0 && t.chat.sendingTo(agent.name)
     : working.sent === undefined
-      ? (doing ?? `${agent.name} ${shown.at(-1)?.tool ? 'travaille' : 'réfléchit'}…`)
-      : `Message envoyé. ${agent.name} se met en route…`;
+      ? (doing ?? (shown.at(-1)?.tool ? t.chat.works : t.chat.thinks)(agent.name))
+      : t.chat.starts(agent.name);
   const lines = foldCalls(shown);
   // A small window shows one exchange: it has no room, and no need, for the day.
   const days = recent
@@ -289,7 +290,7 @@ export function Conversation({ sessionKey, outgoing, agent, working, recent }: P
       <div className="column">
         {before && !recent && (
           <button className="soft" disabled={loadingOlder} onClick={() => void loadOlder()}>
-            {loadingOlder ? 'Lecture…' : 'Messages précédents'}
+            {loadingOlder ? t.chat.reading : t.chat.previous}
           </button>
         )}
         {lines.map((entry, index) => (
@@ -316,25 +317,25 @@ export function Conversation({ sessionKey, outgoing, agent, working, recent }: P
         ))}
         {thinking && items && <ThinkingLine agent={agent} label={thinking} since={since} />}
         {shown.length === 0 && items && !thinking && leaving.length === 0 && (
-          <p className="empty">Aucun message pour l’instant</p>
+          <p className="empty">{t.chat.empty}</p>
         )}
         {!items && !error && (
           <p className="empty">
-            <LoaderCircle className="spin" size={15} /> Lecture…
+            <LoaderCircle className="spin" size={15} /> {t.chat.reading}
           </p>
         )}
         {error && (
           <p className="empty">
             {error}
             <button className="link" onClick={() => void load()}>
-              Réessayer
+              {t.chat.retry}
             </button>
           </p>
         )}
       </div>
       {below && (
         <button className="soft to-bottom" onClick={toBottom}>
-          <ArrowDown size={13} /> Nouveaux messages
+          <ArrowDown size={13} /> {t.chat.below}
         </button>
       )}
     </div>

@@ -12,6 +12,7 @@ import { isRelevant, reduceClaude } from './reducer.ts';
 import { standingHook } from './standing.ts';
 import { Suggestions, type Suggestion } from './suggestions.ts';
 import type { UserHook } from './user-hook.ts';
+import { t } from '../../../shared/texts/index.ts';
 
 const AGENT = 'claude';
 const SESSION_FILE = /^[^/]+\/([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/;
@@ -28,10 +29,11 @@ export interface Facts {
   opened?: Lead[];
 }
 
-const WAITING: Record<string, string> = {
-  'permission prompt': 'Attend une autorisation',
-  'input needed': 'Attend une réponse',
-  'sandbox request': 'Attend une autorisation réseau',
+/** What a session at a prompt waits for, by the name Claude Code gives it. */
+const WAITING: Record<string, () => string> = {
+  'permission prompt': () => t.sessions.awaitsPermission,
+  'input needed': () => t.sessions.awaitsAnswer,
+  'sandbox request': () => t.sessions.awaitsNetwork,
 };
 
 /** The question that ended the last turn, unless something was said since. */
@@ -49,7 +51,7 @@ export function judge(facts: Facts): Judgement {
   const said = history?.said;
   const { state, waiting, todo } = history?.standing ?? {};
   if (live?.status === 'waiting') {
-    const prompt = WAITING[live.waitingFor ?? ''] ?? 'Attend ton intervention';
+    const prompt = WAITING[live.waitingFor ?? '']?.() ?? t.sessions.awaitsYou;
     return { status: 'attention', headline: state ?? said, ask: history?.prompt?.text ?? prompt };
   }
   if (live?.status === 'busy') {
@@ -59,8 +61,7 @@ export function judge(facts: Facts): Judgement {
 
   const lastAt = Math.max(history?.lastAt ?? 0, desktop?.lastActivityAt ?? 0);
   const recentError = (desktop?.errorAt ?? 0) >= lastAt - 60_000 ? desktop?.error : undefined;
-  const error =
-    history?.error ?? recentError ?? (live?.state === 'failed' ? 'La session a échoué' : undefined);
+  const error = history?.error ?? recentError ?? (live?.state === 'failed' ? t.sessions.failed : undefined);
   if (error) return { status: 'error', headline: error };
 
   const summary = desktop?.summary;
@@ -75,7 +76,7 @@ export function judge(facts: Facts): Judgement {
   }
   if (todo || closing?.choices.length) return { status: 'attention', ...found };
   if (summary) return { status: 'done', ...found };
-  if (history?.turn === 'agent') return { status: 'idle', headline: 'Interrompue avant la fin' };
+  if (history?.turn === 'agent') return { status: 'idle', headline: t.sessions.cutShort };
   if (history?.mission) return { status: 'done', ...found };
   return { status: live ? 'idle' : 'unknown' };
 }
@@ -229,6 +230,10 @@ export class ClaudeSource implements Source {
   async messages(id: string, before?: number): Promise<ChatPage | undefined> {
     const path = this.#index.pathOf(id);
     return path ? readChat(path, before) : undefined;
+  }
+
+  retell(): void {
+    for (const id of this.#facts.keys()) this.#merge(id, {});
   }
 
   /** Id that Claude Desktop gives to a session it knows. */

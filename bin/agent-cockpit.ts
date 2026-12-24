@@ -1,17 +1,12 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
 import { run } from '../src/server/lib/run.ts';
 import { installApp } from '../src/server/mac-app.ts';
+import { useOwnLanguage } from '../src/server/language.ts';
 import { cockpitUrl, startCockpit } from '../src/server/main.ts';
 import { stopRunning, whatRuns } from '../src/server/running.ts';
+import { t } from '../src/shared/texts/index.ts';
 
-const HELP = `Usage : agent-cockpit [commande]
-
-  start         Démarre le cockpit et l'ouvre (par défaut)
-  serve         Le démarre sans ouvrir de page
-  open          Ouvre le cockpit qui tourne déjà
-  stop          L'arrête, sauf si un agent y travaille
-  install-app   Ajoute « Agent Cockpit » à ~/Applications
-`;
+useOwnLanguage();
 
 async function open(url: string): Promise<void> {
   await run(process.platform === 'darwin' ? 'open' : 'xdg-open', [url]);
@@ -22,19 +17,19 @@ async function takeOver(): Promise<boolean> {
   const running = await whatRuns();
   if (running === 'none') return true;
   if (running === 'current') {
-    console.log('Le cockpit tourne déjà, dans sa dernière version.');
+    console.log(t.command.alreadyRuns);
     return false;
   }
   if (running === 'unknown') {
-    console.log('Une première version du cockpit, ou un autre programme, occupe déjà cette adresse.');
-    console.log('Arrête-la avec Ctrl+C dans son terminal, puis relance cette commande.');
+    console.log(t.command.addressTaken);
+    console.log(t.command.stopIt);
     process.exitCode = 1;
     return false;
   }
-  console.log('Une ancienne version tourne : je la remplace…');
+  console.log(t.command.replacing);
   const refusal = await stopRunning();
   if (refusal) {
-    console.log(`${refusal} L’ancienne version reste ouverte ; relance cette commande plus tard.`);
+    console.log(t.command.oldStays(refusal));
     process.exitCode = 1;
   }
   return !refusal;
@@ -46,7 +41,7 @@ async function start(show: boolean): Promise<void> {
     return;
   }
   const cockpit = await startCockpit();
-  console.log(`Le cockpit tourne sur ${new URL(cockpit.url).origin}. Ctrl+C pour l’arrêter.`);
+  console.log(t.command.runsAt(new URL(cockpit.url).origin));
   if (show) await open(cockpit.url);
   let stopping = false;
   const stop = () => {
@@ -60,8 +55,8 @@ async function start(show: boolean): Promise<void> {
 }
 
 async function stop(): Promise<void> {
-  if ((await whatRuns()) === 'none') console.log('Aucun cockpit ne tourne.');
-  else console.log((await stopRunning()) ?? 'Cockpit arrêté.');
+  if ((await whatRuns()) === 'none') console.log(t.command.noneRuns);
+  else console.log((await stopRunning()) ?? t.command.stopped);
 }
 
 switch (process.argv[2] ?? 'start') {
@@ -78,8 +73,8 @@ switch (process.argv[2] ?? 'start') {
     await stop();
     break;
   case 'install-app':
-    console.log(`Installée : ${await installApp()}`);
+    console.log(t.command.installed(await installApp()));
     break;
   default:
-    console.log(HELP);
+    console.log(t.command.help);
 }

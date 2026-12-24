@@ -3,6 +3,7 @@ import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal } from './lib/errors.ts';
 import { AgentTerminal } from './terminals.ts';
+import { t } from '../shared/texts/index.ts';
 
 /** Claude Code takes a key that repeats this fast for a key held down, and records as long as it lasts. */
 const HOLD_EVERY = 40;
@@ -84,7 +85,7 @@ export class Scribe {
 
   /** Turns the microphone on. `folders` are places where Claude Code already ran: it asks nothing there. */
   async listen(folders: string[]): Promise<void> {
-    if (this.#busy) throw new Refusal('Le micro est déjà en train de s’allumer ou de s’éteindre.');
+    if (this.#busy) throw new Refusal(t.voice.busy);
     this.#busy = true;
     try {
       if (this.listening) await this.#release();
@@ -99,7 +100,7 @@ export class Scribe {
       }
       await this.#release();
       const said = REFUSED.exec(terminal.screen().replace(WARMING, ''))?.[0].trim();
-      throw new Refusal(`Claude Code n’a pas pu écouter. ${said ?? 'Vérifie que le micro est autorisé.'}`);
+      throw new Refusal(t.voice.couldNotListen(said ?? t.voice.checkMicrophone));
     } finally {
       this.#busy = false;
     }
@@ -148,7 +149,7 @@ export class Scribe {
     await rm(file, { force: true });
     terminal.write(OPEN_IN_EDITOR);
     if (!(await until(() => existsSync(file), HANDS_OVER_WITHIN))) {
-      throw new Refusal('Claude Code n’a pas rendu le texte dicté. Réessaie.');
+      throw new Refusal(t.voice.noText);
     }
     const text = await readFile(file, 'utf8');
     await rm(file, { force: true });
@@ -190,8 +191,6 @@ export class Scribe {
       }
       terminal.kill();
     }
-    throw new Refusal(
-      'Claude Code n’a pas démarré pour écouter. Lance-le une fois dans le dossier d’une de tes sessions, puis réessaie.',
-    );
+    throw new Refusal(t.voice.didNotStart);
   }
 }

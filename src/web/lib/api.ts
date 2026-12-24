@@ -1,5 +1,6 @@
 import type { ChatPage, Size } from '../../shared/types.ts';
 import { whileLeaving } from './leaving.ts';
+import { t, type Locale } from '../../shared/texts/index.ts';
 
 async function call<Result>(method: string, path: string, body?: unknown): Promise<Result> {
   const response = await fetch(`/api${path}`, {
@@ -8,7 +9,7 @@ async function call<Result>(method: string, path: string, body?: unknown): Promi
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const result = (await response.json().catch(() => ({}))) as Result & { error?: string };
-  if (!response.ok) throw new Error(result.error ?? `Erreur ${response.status}`);
+  if (!response.ok) throw new Error(result.error ?? t.page.failed(response.status));
   return result;
 }
 
@@ -44,5 +45,6 @@ export const api = {
   standing: (enabled: boolean) => call<undefined>('PUT', '/standing', { enabled }),
   suggestions: (enabled: boolean) => call<undefined>('PUT', '/suggestions', { enabled }),
   sharing: (enabled: boolean) => call<undefined>('PUT', '/sharing', { enabled }),
+  language: (locale: Locale) => call<undefined>('PUT', '/language', { locale }),
   notifications: (enabled: boolean) => call('PUT', '/notifications', { enabled }),
 };

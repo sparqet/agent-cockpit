@@ -1,4 +1,5 @@
 import type { Task } from '../../shared/types.ts';
+import { t } from '../../shared/texts/index.ts';
 
 /** Steps the agent itself declared. Nothing is shown when it declared none. */
 export function Progress({ tasks }: { tasks: Task[] }) {
@@ -6,7 +7,7 @@ export function Progress({ tasks }: { tasks: Task[] }) {
   const done = tasks.filter((task) => task.status === 'completed').length;
   const step = tasks.find((task) => task.status === 'in_progress')?.title;
   return (
-    <div className="progress" role="img" aria-label={`${done} étapes sur ${tasks.length}`}>
+    <div className="progress" role="img" aria-label={t.agents.steps(done, tasks.length)}>
       <div>
         {tasks.map((task, index) => (
           <i key={index} className={task.status} title={task.title} />

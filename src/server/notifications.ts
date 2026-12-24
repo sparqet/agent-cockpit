@@ -1,5 +1,6 @@
 import type { Session } from '../shared/types.ts';
 import { run } from './lib/run.ts';
+import { t } from '../shared/texts/index.ts';
 
 const SCRIPT = [
   'on run argv',
@@ -9,7 +10,7 @@ const SCRIPT = [
 
 /** Tells the user, through macOS, that a session needs them. */
 export function notify(session: Session): void {
-  const text = session.ask ?? session.headline ?? 'Regarde dans le cockpit';
-  const title = session.status === 'error' ? 'Un agent est bloqué' : 'Un agent t’attend';
+  const text = session.ask ?? session.headline ?? t.notification.look;
+  const title = session.status === 'error' ? t.notification.stuck : t.notification.awaits;
   void run('osascript', [...SCRIPT.flatMap((line) => ['-e', line]), text, title, session.title]);
 }

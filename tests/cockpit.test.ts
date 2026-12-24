@@ -48,7 +48,15 @@ before(async () => {
     (terminal) => hub.terminalChanged(terminal),
     (terminal) => hub.terminalClosed(terminal),
   );
-  actions = new Actions({ config, paths: world.paths, hub, terminals, claude, capy: capy.source });
+  actions = new Actions({
+    config,
+    paths: world.paths,
+    hub,
+    terminals,
+    claude,
+    capy: capy.source,
+    sources: [claude],
+  });
   const { token, port } = config.value;
   cookie = `cockpit=${token}`;
   app = await createApp({
@@ -76,8 +84,12 @@ after(async () => {
   world.cleanUp();
 });
 
-const request = (method: 'GET' | 'POST' | 'PATCH', url: string, body?: object, headers: object = {}) =>
-  app.inject({ method, url, payload: body, headers: { host: 'localhost:4400', cookie, ...headers } });
+const request = (
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH',
+  url: string,
+  body?: object,
+  headers: object = {},
+) => app.inject({ method, url, payload: body, headers: { host: 'localhost:4400', cookie, ...headers } });
 
 async function act(id: string, action: string, body: object = {}) {
   const response = await request('POST', `/api/sessions/claude:${id}/${action}`, body);
@@ -109,7 +121,7 @@ test('never touches a session held by another application', async () => {
     world.elsewhere(HELD, status);
     const { code, error } = await act(HELD, 'send', { text: 'Hello' });
     assert.equal(code, 409);
-    assert.match(error ?? '', /autre application/);
+    assert.match(error ?? '', /another application/);
   }
 });
 
@@ -134,9 +146,9 @@ test('writes in the very session of Claude Desktop, even at work', async () => {
 
 test('says when a message did not leave Claude Desktop', async () => {
   for (const [result, message] of [
-    ['draft', /déjà écrit/],
-    ['closed', /Rien n’a été envoyé/],
-    ['surprise', /Vérifie là-bas/],
+    ['draft', /already written/],
+    ['closed', /Nothing was sent/],
+    ['surprise', /Check there/],
   ] as const) {
     world.desktopAnswers(result);
     const { code, error } = await act(DESKTOP, 'send', { text: 'Hello' });
@@ -203,8 +215,24 @@ test('never starts Claude on a billed key', async () => {
   world.signIn({ loggedIn: true, authMethod: 'api_key' });
   const { code, error } = await act(FREE, 'send', { text: 'Hello' });
   assert.equal(code, 409);
-  assert.match(error ?? '', /clé API/);
+  assert.match(error ?? '', /API key/);
   world.signIn({ loggedIn: true, authMethod: 'claude.ai' });
+});
+
+test('changes language at once: its sessions, its refusals and its settings', async () => {
+  const key = `claude:${HELD}`;
+  world.elsewhere(HELD, 'waiting');
+  await claude.liveStatus(HELD);
+  await until(() => session(key).ask === 'Awaits you');
+  assert.equal((await request('PUT', '/api/language', { locale: 'de' })).statusCode, 400);
+  assert.equal((await request('PUT', '/api/language', { locale: 'fr' })).statusCode, 200);
+  await until(() => session(key).ask === 'Attend ton intervention');
+  assert.equal(hub.state().locale, 'fr');
+  assert.match((await act(HELD, 'send', { text: 'Hello' })).error ?? '', /autre application/);
+  assert.equal(new ConfigFile(world.paths.data).value.locale, 'fr');
+  await request('PUT', '/api/language', { locale: 'en' });
+  await until(() => session(key).ask === 'Awaits you');
+  world.elsewhere(HELD, 'idle');
 });
 
 test('a window keeps the place and the size the user gave it', async () => {

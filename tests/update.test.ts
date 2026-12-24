@@ -47,10 +47,10 @@ test('an update is told when the repository the cockpit was cloned from has a co
 test('the update command goes to the folder of the cockpit, whatever its name', () => {
   assert.equal(
     updateCommand('/home/sam/agent-cockpit/'),
-    'cd /home/sam/agent-cockpit && git pull && npm start',
+    'cd /home/sam/agent-cockpit && git pull && npm install && npm start',
   );
   assert.equal(
     updateCommand("/home/sam/my tools/it's/"),
-    `cd '/home/sam/my tools/it'\\''s' && git pull && npm start`,
+    `cd '/home/sam/my tools/it'\\''s' && git pull && npm install && npm start`,
   );
 });

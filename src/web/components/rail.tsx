@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import type { Card } from '../lib/wall.ts';
 import { AgentLogo } from './agent-logo.tsx';
 import { StatusIcon } from './status.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 /** Sessions under one title of the wall. */
 export interface RailGroup {
@@ -32,7 +33,7 @@ export function Rail({ groups, current, nameOf, onOpen }: Props) {
     <nav
       ref={list}
       className="rail"
-      aria-label="Sessions"
+      aria-label={t.focus.sessions}
       onScroll={(event) => (scrolled = event.currentTarget.scrollTop)}
     >
       {groups.map(({ title, cards }) => (

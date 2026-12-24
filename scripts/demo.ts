@@ -18,6 +18,8 @@ writeFileSync(
   JSON.stringify({
     port: 4402,
     capy: null,
+    locale: 'en',
+    updates: false,
     token: 'demo'.repeat(8),
     features: [
       { name: 'Checkout', color: 0 },

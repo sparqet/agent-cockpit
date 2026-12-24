@@ -2,6 +2,7 @@ import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refusal } from '../../lib/errors.ts';
 import { asArray, asObject, type Json } from '../../lib/values.ts';
+import { t } from '../../../shared/texts/index.ts';
 
 /** Text as one word of a shell command. */
 export const quoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
@@ -55,6 +56,6 @@ export class UserHook {
     } catch {
       // Not ours to repair.
     }
-    throw new Refusal('Le fichier de réglages de Claude Code est illisible : je n’y touche pas.');
+    throw new Refusal(t.refused.unreadableSettings);
   }
 }

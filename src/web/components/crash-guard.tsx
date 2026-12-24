@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { t } from '../../shared/texts/index.ts';
 
 /** Says that the page failed, and how to go on, instead of leaving it empty. */
 export class CrashGuard extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -12,11 +13,11 @@ export class CrashGuard extends Component<{ children: ReactNode }, { failed: boo
     if (!this.state.failed) return this.props.children;
     return (
       <div className="stopped" role="alert">
-        <h1>L’affichage s’est arrêté</h1>
-        <p>Tes agents continuent. Si recharger ne suffit pas, relance le cockpit dans son terminal :</p>
+        <h1>{t.crash.title}</h1>
+        <p>{t.crash.text}</p>
         <code>npm start</code>
         <button className="primary" onClick={() => location.reload()}>
-          Recharger
+          {t.crash.reload}
         </button>
       </div>
     );

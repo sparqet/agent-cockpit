@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { t } from '../shared/texts/index.ts';
 
 const known = new Map<string, string>();
 
@@ -31,12 +32,12 @@ export function repoName(gitConfigText: string): string | undefined {
 /** Name under which a session is grouped: its repository, or else its folder. */
 export function projectName(cwd?: string, repo?: string): string {
   if (repo) return repo.split('/').at(-1) ?? repo;
-  if (!cwd) return 'Sans projet';
+  if (!cwd) return t.sessions.noProject;
   const cached = known.get(cwd);
   if (cached) return cached;
   // A worktree that was deleted since still belongs to its repository.
   const folder = cwd.replace(/\/\.claude\/worktrees\/.*$/, '');
-  if (folder.includes('/scratch-workspaces/')) return 'Sans projet';
+  if (folder.includes('/scratch-workspaces/')) return t.sessions.noProject;
   const root = gitRoot(folder);
   const name = (root && repoName(gitConfig(root) ?? '')) ?? basename(root ?? folder);
   known.set(cwd, name);

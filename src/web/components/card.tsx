@@ -7,6 +7,7 @@ import { useLeaving } from '../lib/leaving.ts';
 import { countAgents } from '../lib/wall.ts';
 import { Answers, hasAnswers } from './choices.tsx';
 import { Progress } from './progress.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 type Attempt = (action: () => Promise<{ key: string } | undefined>) => Promise<boolean>;
 
@@ -87,7 +88,7 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
   const working = status === 'working';
   // A declared step says more than the action under way.
   const elsewhere = waiting ?? (tasks.length === 0 ? doing : undefined);
-  const resting = working ? 'Au travail' : full ? undefined : 'Clique pour lire la conversation';
+  const resting = working ? t.card.atWork : full ? undefined : t.card.clickToRead;
   const answers = hasAnswers(session);
   const stale = isStale(session, request);
   const refresh = (event: MouseEvent) => {
@@ -98,9 +99,9 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
     <div className={`card ${full ? 'is-full' : ''}`}>
       {stale && !full && (
         <p className="stale">
-          Ce résumé date d’avant la dernière réponse.
-          <button className="link" title="Lui envoie un message. Compte comme un message." onClick={refresh}>
-            Actualiser
+          {t.card.stale}
+          <button className="link" title={t.common.sendsMessage} onClick={refresh}>
+            {t.card.refresh}
           </button>
         </p>
       )}
@@ -110,13 +111,13 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
         asked &&
         asked !== title && (
           <Line mark="💬" quiet>
-            <b>Ta demande :</b> {asked}
+            <b>{t.card.request}</b> {asked}
           </Line>
         )
       )}
       {request.pending ? (
         <Line mark="✍️" quiet>
-          Le résumé s’écrit…
+          {t.card.writing}
         </Line>
       ) : (
         !awaited &&
@@ -124,7 +125,7 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
       )}
       {awaited && (
         <Line mark="✉️" quiet>
-          {departing ? 'Envoi du message…' : 'Message envoyé. Il se met en route…'}
+          {departing ? t.card.leaving : t.card.sent}
         </Line>
       )}
       {elsewhere && elsewhere !== ask && <Line mark="⏳">{elsewhere}</Line>}
@@ -141,12 +142,8 @@ export function CardView({ session, request, attempt, full, onSent }: Props) {
         </Line>
       )}
       {request.can && !topic && !answers && (
-        <button
-          className="soft ask-card"
-          title="Lui envoie un message pour qu’il résume où il en est. Compte comme un message."
-          onClick={refresh}
-        >
-          <RefreshCw size={12} /> Demander le résumé
+        <button className="soft ask-card" title={t.card.askWhy} onClick={refresh}>
+          <RefreshCw size={12} /> {t.common.askSummary}
         </button>
       )}
     </div>

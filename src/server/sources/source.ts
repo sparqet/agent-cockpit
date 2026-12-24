@@ -55,6 +55,8 @@ export interface Source {
   readonly agent: string;
   start(sink: Sink): Promise<void>;
   stop(): void;
+  /** Reports every session again: the cockpit now speaks another language. */
+  retell(): void;
   messages(id: string, before?: number): Promise<ChatPage | undefined>;
 }
 

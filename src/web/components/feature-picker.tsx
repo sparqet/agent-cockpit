@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Feature, Session } from '../../shared/types.ts';
 import { Dialog } from './dialog.tsx';
+import { t } from '../../shared/texts/index.ts';
 
 interface Props {
   /** The sessions to put together; the first one is the one already in a feature, if any. */
@@ -17,7 +18,7 @@ export function FeaturePicker({ sessions, features, onChoose, onClose }: Props) 
   const [name, setName] = useState('');
   return (
     <Dialog
-      title={sessions.length > 1 ? `Regrouper ${sessions.length} sessions` : `Ranger « ${session?.title} »`}
+      title={sessions.length > 1 ? t.feature.group(sessions.length) : t.feature.file(session?.title ?? '')}
       onClose={onClose}
       onSubmit={() => name.trim() && onChoose(name)}
     >
@@ -36,23 +37,23 @@ export function FeaturePicker({ sessions, features, onChoose, onClose }: Props) 
         </div>
       )}
       <label>
-        Nouvelle feature
+        {t.common.newFeature}
         <input
           autoFocus
           value={name}
           maxLength={40}
-          placeholder="Par exemple : Wallet"
+          placeholder={t.feature.example}
           onChange={(event) => setName(event.target.value)}
         />
       </label>
       <footer>
         {session?.feature && sessions.length === 1 && (
           <button type="button" className="soft" onClick={() => onChoose(null)}>
-            Sortir de « {session.feature} »
+            {t.common.leaveFeature(session.feature)}
           </button>
         )}
         <button className="primary" disabled={!name.trim()}>
-          Créer
+          {t.feature.create}
         </button>
       </footer>
     </Dialog>

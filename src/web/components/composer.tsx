@@ -4,6 +4,7 @@ import type { Session } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { heard, listen, quiet, useDictation } from '../lib/dictation.ts';
 import { rememberSent, sentTo, useDraft } from '../lib/hooks.ts';
+import { t } from '../../shared/texts/index.ts';
 
 interface Props {
   session: Session;
@@ -116,15 +117,15 @@ export function Composer(props: Props) {
   if (reach === 'none' || reach === 'terminal') {
     return (
       <div className="composer is-note">
-        {reach === 'none' && !session.canOpen && <span>Dans une autre application</span>}
+        {reach === 'none' && !session.canOpen && <span>{t.composer.elsewhere}</span>}
         {reach === 'terminal' && (
           <button className="soft" onClick={onExpand}>
-            <SquareTerminal size={14} /> Répondre
+            <SquareTerminal size={14} /> {t.composer.answer}
           </button>
         )}
         {session.canOpen && (
           <button className="soft" onClick={() => void perform(() => api.act(session.key, 'open'))}>
-            <ExternalLink size={14} /> Ouvrir
+            <ExternalLink size={14} /> {t.composer.open}
           </button>
         )}
       </div>
@@ -132,12 +133,12 @@ export function Composer(props: Props) {
   }
   const placeholder =
     dictation === 'starting'
-      ? 'Le micro s’allume…'
+      ? t.composer.micStarting
       : listening
-        ? 'Je t’écoute… clique sur le micro quand tu as fini'
+        ? t.composer.listening
         : dictation === 'writing'
-          ? 'J’écris ce que tu as dit…'
-          : (replies[0] ?? 'Écrire…');
+          ? t.composer.transcribing
+          : (replies[0] ?? t.composer.write);
   return (
     <div className={`composer ${listening ? 'is-listening' : ''} ${replies[0] ? 'has-reply' : ''}`}>
       {bubble && gone && <p className={`sent ${gone.arrived ? 'has-arrived' : ''}`}>{gone.text}</p>}
@@ -146,8 +147,8 @@ export function Composer(props: Props) {
         rows={1}
         value={text}
         placeholder={placeholder}
-        title={reach === 'desktop' ? 'Envoyé dans cette même session, dans Claude Desktop' : undefined}
-        aria-label={`Message pour ${session.title}`}
+        title={reach === 'desktop' ? t.composer.toDesktop : undefined}
+        aria-label={t.composer.messageFor(session.title)}
         readOnly={busy || listening || waiting}
         autoFocus={autoFocus}
         onChange={(event) => setText(event.target.value)}
@@ -156,7 +157,7 @@ export function Composer(props: Props) {
       {nextReply && !dictation && !busy && (
         <button
           className="tab-key"
-          title={text ? 'Autre réponse proposée' : 'Prendre cette réponse, puis Entrée pour l’envoyer'}
+          title={text ? t.composer.otherReply : t.composer.takeReply}
           onClick={takeReply}
         >
           Tab
@@ -165,7 +166,7 @@ export function Composer(props: Props) {
       {session.canInterrupt && (
         <button
           className="icon"
-          title="Interrompre"
+          title={t.composer.interrupt}
           onClick={() => void perform(() => api.act(session.key, 'interrupt'))}
         >
           <Square size={13} fill="currentColor" />
@@ -176,10 +177,10 @@ export function Composer(props: Props) {
           className={`icon mic ${dictation === 'listening' ? 'on' : ''} ${waiting ? 'is-waiting' : ''}`}
           title={
             dictation === 'listening'
-              ? 'Arrêter : ce que tu as dit s’écrit ici (Échap pour l’oublier)'
+              ? t.composer.micStop
               : dictation === 'elsewhere'
-                ? 'Le micro écoute pour une autre session'
-                : 'Dicter avec le vocal de Claude, sans quitter cette page (Alt+M)'
+                ? t.composer.micElsewhere
+                : t.composer.dictate
           }
           disabled={waiting || dictation === 'elsewhere'}
           onClick={() => void dictate()}
@@ -188,7 +189,7 @@ export function Composer(props: Props) {
         </button>
       )}
       {text && (
-        <button className="icon send" title="Envoyer" disabled={busy} onClick={() => void send()}>
+        <button className="icon send" title={t.composer.send} disabled={busy} onClick={() => void send()}>
           <ArrowUp size={15} />
         </button>
       )}

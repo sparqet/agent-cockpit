@@ -1,17 +1,19 @@
 import { CircleDashed, Hand, LoaderCircle, MessageSquare, Moon, TriangleAlert } from 'lucide-react';
+import { t } from '../../shared/texts/index.ts';
 import type { Status } from '../../shared/types.ts';
 
-const LOOK: Record<Status, { label: string; icon: typeof Hand }> = {
-  working: { label: 'En cours', icon: LoaderCircle },
-  attention: { label: 'T’attend', icon: Hand },
-  error: { label: 'Bloqué', icon: TriangleAlert },
-  done: { label: 'A répondu', icon: MessageSquare },
-  idle: { label: 'Au repos', icon: Moon },
-  unknown: { label: 'Inconnu', icon: CircleDashed },
+const ICONS: Record<Status, typeof Hand> = {
+  working: LoaderCircle,
+  attention: Hand,
+  error: TriangleAlert,
+  done: MessageSquare,
+  idle: Moon,
+  unknown: CircleDashed,
 };
 
 export function StatusIcon({ status }: { status: Status }) {
-  const { label, icon: Icon } = LOOK[status];
+  const Icon = ICONS[status];
+  const label = t.status[status];
   return (
     <span className={`status is-${status}`} role="img" aria-label={label} title={label}>
       <Icon size={14} strokeWidth={2.4} />

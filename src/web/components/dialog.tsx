@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { useFocusBack } from '../lib/hooks.ts';
+import { t } from '../../shared/texts/index.ts';
 
 interface Props {
   title: string;
@@ -37,7 +38,7 @@ export function Dialog({ title, onClose, onSubmit, children }: Props) {
       >
         <header>
           <h1>{title}</h1>
-          <button type="button" className="icon" title="Fermer (Échap)" onClick={onClose}>
+          <button type="button" className="icon" title={t.dialog.closeKey} onClick={onClose}>
             <X size={16} />
           </button>
         </header>
